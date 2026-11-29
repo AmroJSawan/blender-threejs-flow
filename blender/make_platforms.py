@@ -325,14 +325,15 @@ def translationhub(made):
 
 
 def correspondencehub(made):
-    """An open envelope in metal with a plain front, and a lit glass sheet rising out of it for the letter."""
+    """An open envelope in metal, a V cut out of its front, and a lit glass sheet rising out of it for the letter."""
     icon = Icon(made, lean=-11)
     icon.slab(rounded([(-1.1, 0.6, 0.12), (1.1, 0.6, 0.12), (0.0, 1.5, 0.26)]), 0.07, "anodised", at=(0.0, 0.14, 0.0), tip=-10)
     icon.slab(box(2.2, 1.4, 0.2), 0.1, "anodised", at=(0.0, 0.1, 0.0), bevel=0.04)
     letter = dict(at=(0.05, 0.0, 0.5), roll=3)
     icon.slab(box(1.8, 1.5, 0.16), 0.06, "anodised", bevel=0.02, **letter)
     glazed(icon, box(1.8, 1.5, 0.16), 0.06, **letter)
-    icon.slab(box(2.2, 1.4, 0.2), 0.12, "alu", at=(0.0, -0.1, 0.0), bevel=0.04)
+    front = icon.slab(box(2.2, 1.4, 0.2), 0.12, "alu", at=(0.0, -0.1, 0.0), bevel=0.04)
+    hollowed(icon, front, rounded([(0.0, -0.1, 0.18), (1.25, 0.9, 0.0), (-1.25, 0.9, 0.0)]), 0.4, at=(0.0, -0.1, 0.0))   # the V of the open envelope, cut clean through
     return icon
 
 
