@@ -418,7 +418,7 @@ def servicehub(made):
 
     def card(tab):
         """A card and its tab as one shape, its inner corners rounded a little. `tab` is -1, 0 or 1 (at the left, the middle or the right), or None for a plain card."""
-        wide, tall, high, half = 0.65, 0.475, 0.19, 0.17
+        wide, tall, high, half = 0.65, 0.475, 0.095, 0.17   # the tab is `high` tall and twice `half` wide
         top = tall + high
         soft = LOOK["tab"]
         if tab is None:
