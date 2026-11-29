@@ -325,7 +325,7 @@ def translationhub(made):
 
 
 def correspondencehub(made):
-    """An open envelope in metal, with a lit glass sheet rising out of it for the letter, and a glass seal on its front."""
+    """An open envelope in metal, with a lit glass sheet rising out of it for the letter."""
     icon = Icon(made, lean=-11)
     icon.slab(rounded([(-1.1, 0.6, 0.12), (1.1, 0.6, 0.12), (0.0, 1.5, 0.26)]), 0.07, "anodised", at=(0.0, 0.14, 0.0), tip=-10)
     icon.slab(box(2.2, 1.4, 0.2), 0.1, "anodised", at=(0.0, 0.1, 0.0), bevel=0.04)
@@ -333,7 +333,6 @@ def correspondencehub(made):
     icon.slab(box(1.8, 1.5, 0.16), 0.06, "anodised", bevel=0.02, **letter)
     glazed(icon, box(1.8, 1.5, 0.16), 0.06, **letter)
     icon.slab(rounded([(-1.1, -0.7, 0.2), (1.1, -0.7, 0.2), (1.1, 0.7, 0.12), (0.0, -0.1, 0.18), (-1.1, 0.7, 0.12)]), 0.12, "alu", at=(0.0, -0.1, 0.0), bevel=0.04)
-    dome(icon, 0.19, (0.0, -0.165, -0.14), on="litorange", glass="glassorange")
     return icon
 
 
