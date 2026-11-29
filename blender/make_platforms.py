@@ -396,25 +396,45 @@ def onehub(made):
     return icon
 
 
+def hollowed(icon, solid, outline, thick, **where):
+    """Cuts a hollow out of a slab, so a box is one machined piece and not walls put together. Its edges are rounded after the cut, rim included."""
+    cutter = icon.slab(outline, thick, "anodised", **where)
+    cutter.name = "Cutter"            # only a tool: it is never drawn, baked or exported (see `parts`)
+    cutter.hide_render = True
+    cut = solid.modifiers.new("Hollow", "BOOLEAN")
+    cut.operation = "DIFFERENCE"
+    cut.object = cutter
+    solid.modifiers.move(len(solid.modifiers) - 1, 1)   # after it is given its thickness, before its edges are rounded
+    return solid
+
+
 def servicehub(made):
-    """Services, organised and easy to pick. The OPEN red: a catalogue drawer in metal, open at the top, with a row of glass cards, one pulled well up and lit."""
+    """Services, organised and easy to pick. The OPEN red: a catalogue drawer machined from one piece, open at the top, with a row of glass cards, one pulled well up and lit."""
     icon = Icon(made, lean=8)
-    icon.slab(box(1.6, 2.0, 0.14), 0.1, "anodised", at=(0.0, 0.0, -0.7), flat=True)
-    icon.slab(box(1.6, 0.85, 0.18), 0.16, "anodised", at=(0.0, -0.98, -0.32), bevel=0.06)
-    icon.slab(box(0.56, 0.14, 0.07), 0.12, "alu", at=(0.0, -1.1, -0.3), bevel=0.04)
-    icon.slab(box(1.6, 0.85, 0.18), 0.12, "anodised", at=(0.0, 0.98, -0.32), bevel=0.04)
-    for x in (-0.75, 0.75):
-        spin(icon.slab(box(2.0, 0.85, 0.16), 0.1, "anodised", at=(x, 0.0, -0.32), bevel=0.04), 90)
+    drawer = icon.slab(box(1.6, 2.1, 0.2), 0.86, "anodised", at=(0.0, 0.0, -0.32), flat=True, bevel=0.05)
+    hollowed(icon, drawer, box(1.4, 1.9, 0.11), 0.86, at=(0.0, 0.0, -0.22), flat=True)   # walls and floor 0.1 thick
+    icon.slab(box(0.56, 0.14, 0.07), 0.12, "alu", at=(0.0, -1.09, -0.3), bevel=0.04)
+
+    def card(tab):
+        """A card and its tab as one shape, every corner rounded, the two inner ones too. `tab` is -1, 0 or 1: at the left, the middle or the right."""
+        wide, tall, high, half = 0.65, 0.475, 0.19, 0.17
+        top = tall + high
+        if tab < 0:
+            shape = [(-wide, -tall, 0.1), (wide, -tall, 0.1), (wide, tall, 0.1), (-wide + half * 2, tall, 0.07), (-wide + half * 2, top, 0.07), (-wide, top, 0.07)]
+        elif tab > 0:
+            shape = [(-wide, -tall, 0.1), (wide, -tall, 0.1), (wide, top, 0.07), (wide - half * 2, top, 0.07), (wide - half * 2, tall, 0.07), (-wide, tall, 0.1)]
+        else:
+            shape = [(-wide, -tall, 0.1), (wide, -tall, 0.1), (wide, tall, 0.1), (half, tall, 0.07), (half, top, 0.07), (-half, top, 0.07), (-half, tall, 0.07), (-wide, tall, 0.1)]
+        return rounded(shape)
+
     count = 3 if SIMPLE else 5
     for index in range(count):
         pulled = index == 1
-        card = dict(at=(0.0, -0.6 + index * 1.24 / (count - 1), 0.5 if pulled else -0.05), tip=-7)
-        icon.slab(box(1.3, 0.95, 0.12), 0.06, "anodised" if pulled else "glass", bevel=0.02, **card)
+        where = dict(at=(0.0, -0.62 + index * 1.24 / (count - 1), 0.5 if pulled else -0.05), tip=-7)
+        shape = card((-1, 0, 1, -1, 0)[index])
+        icon.slab(shape, 0.06, "anodised" if pulled else "glass", bevel=0.02, **where)
         if pulled:
-            glazed(icon, box(1.3, 0.95, 0.12), 0.06, **card)
-        if not SIMPLE:
-            tab = shift(rounded([(-0.17, -0.1, 0.0), (0.17, -0.1, 0.0), (0.17, 0.09, 0.07), (-0.17, 0.09, 0.07)]), -0.42 + (index % 3) * 0.42, 0.52)
-            icon.slab(tab, 0.06, "anodised" if pulled else "glass", bevel=0.02, **card)
+            glazed(icon, shape, 0.06, **where)
     return icon
 
 
@@ -604,6 +624,11 @@ def frame(eye, things):
     return away
 
 
+def parts(icon):
+    """An object's own parts (not the cutters that only hollow one of them out)."""
+    return [thing for thing in bpy.context.scene.collection.objects if thing.parent == icon.root and not thing.name.startswith("Cutter")]
+
+
 def measured(colour, build):
     """
     Sets the margin round this object's screens to LOOK["bezel"] of the width of its icon. The object is built once only to
@@ -613,7 +638,7 @@ def measured(colour, build):
     made = materials(colour)
     eye = studio(made)
     icon = build(made)
-    away = frame(eye, [thing for thing in bpy.context.scene.collection.objects if thing.parent == icon.root])
+    away = frame(eye, parts(icon))
     LOOK["margin"] = LOOK["bezel"] * away * 36.0 / LOOK["lens"]
     print(f"margin {LOOK['margin']:.4f}")
 
@@ -626,7 +651,7 @@ def shoot(name, colour, build):
     made = materials(colour)
     eye = studio(made)
     icon = build(made)
-    things = [thing for thing in scene.collection.objects if thing.parent == icon.root]
+    things = parts(icon)
     # The ground: just under the object's lowest point. It shows nothing but the shadow that falls on it.
     mesh = bpy.data.meshes.new("Ground")
     bm = bmesh.new()
@@ -758,7 +783,7 @@ def models():
         scene.cycles.samples = BAKE["samples"]
         scene.render.bake.margin = 6
         icon = build(made)
-        things = [thing for thing in scene.collection.objects if thing.parent == icon.root]
+        things = parts(icon)
         # Every part as plain shapes, and one layout for the baked picture, shared by all of them.
         bpy.ops.object.select_all(action="DESELECT")
         for thing in things:
