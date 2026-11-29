@@ -33,6 +33,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
+import numpy as np
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
@@ -66,6 +67,8 @@ LOOK = {
     "grey": 0.6,                 # … the light grey clay
     "frost": 0.6,
     "bevel": 0.03,
+    "bezel": 0.02,                # the case left clear round every screen, as a share of the icon's width (the square it is framed in): the same on every icon
+    "margin": 0.066,              # … which, for the object being built, is this much of it (m). Worked out per object by `measured`
     "few": 16 if TEST else 48,    # samples for the layers that are only shadow or only the object's own light
     "edge": 2.4,                  # how much stronger the light from behind is in the version for dark pages
     "hover": 10.0,                # how far (degrees) the hover version is turned
@@ -146,17 +149,17 @@ def materials(colour):
         "colour": grade("Colour", pale, tone),
         "glass": glass("Frosted Glass", tuple(0.72 + 0.28 * v for v in pale[:3]) + (1.0,), rough=LOOK["frost"], through=0.5),
         "glassorange": glass("Frosted Glass Orange", (1.0, 0.62, 0.45, 1.0), rough=LOOK["frost"], through=0.5),
-        "glow": plain("Glow", tone, rough=0.5, glow=2.0),   # a lit core, only ever inside frosted glass
+        "glow": plain("Glow", tone, rough=0.5, glow=1.5),   # a lit core, only ever inside frosted glass
         # Hardware: machined, anodised and moulded parts, and things that are lit.
         "alu": grain(plain("Aluminium", (0.6, 0.61, 0.62, 1.0), rough=0.42, metal=1.0), scale=420.0, deep=0.03),
         "anodised": grain(plain("Anodised", tone, rough=0.36, metal=1.0), scale=420.0, deep=0.03),
         "steel": plain("Steel", (0.12, 0.12, 0.13, 1.0), rough=0.45, metal=1.0),
         "black": plain("Black", (0.012, 0.012, 0.014, 1.0), rough=0.22, coat=0.8),
         "orange": plain("Orange", linear("#ff4a12"), rough=0.4),
-        "lit": lit("Lit", tone, 6.0),
-        "litwhite": lit("Lit White", (0.9, 0.93, 1.0, 1.0), 2.6),
+        "lit": lit("Lit", tone, 3.2),
+        "litwhite": lit("Lit White", (0.9, 0.93, 1.0, 1.0), 1.6),
         "field": field("Field", [deep, tone, pale, far, linear("#ff7a4a")], 1.0),
-        "litorange": lit("Lit Orange", linear("#ff4a12"), 6.0),
+        "litorange": lit("Lit Orange", linear("#ff4a12"), 3.2),
         "_lamps": (pale, deep),
         "_lit": lit,
     }
@@ -183,16 +186,16 @@ def websitehub(made):
     """
     back = 11.0                                                              # how far it leans back on its stand
     icon = Icon(made, lean=-back)
-    icon.slab(box(2.4, 1.8, 0.26), 0.3, "anodised", bevel=0.06)                                      # the case
-    icon.slab(box(2.28, 1.68, 0.2), 0.03, "black", at=(0.0, -0.15, 0.0), bevel=0.012)                # the glass, edge to edge
-    face = -0.166
+    case = box(2.4, 1.8, 0.26)
+    icon.slab(case, 0.3, "anodised", bevel=LOOK["margin"] * 0.6)
+    face = -0.15                                                             # the front of the case
     icon.slab(box(1.5, 1.74, 0.1), 0.05, "anodised", at=(0.0, 0.453, 0.037), tip=19.0, bevel=0.012)   # the stand
     icon.tube([(-0.62, 0.0), (0.62, 0.0)], 0.04, "steel", at=(0.0, 0.17, 0.87))
     icon.slab(box(0.26, 0.1, 0.045), 0.05, "orange", at=(0.74, 0.0, 0.905), flat=True, bevel=0.014)   # the power key
     # The screen shows no page, only its colour, flowing; and the three lights of a window.
-    icon.slab(box(2.14, 1.54, 0.14), 0.008, "field", at=(0.0, face, 0.0), bevel=0.002)
+    glazed(icon, case, 0.3)
     if not SIMPLE:
-        icon.slab([shift(disc(0.032, 24), x, 0.6) for x in (-0.9, -0.78, -0.66)], 0.014, "litwhite", at=(0.0, face, 0.0), bevel=0.002)
+        icon.slab([shift(disc(0.032, 24), x, 0.6) for x in (-0.9, -0.78, -0.66)], 0.022, "litwhite", at=(0.0, face, 0.0), bevel=0.002)
     return icon
 
 
@@ -202,10 +205,70 @@ def spin(thing, degrees):
     return thing
 
 
-def glazed(icon, outline, thick, glass=0.94, picture=0.86, show="field", **where):
-    """A sheet of dark glass set into the front of a slab, and what is lit on it."""
-    icon.slab(grown(outline, glass), thick + 0.03, "black", bevel=0.01, **where)
-    icon.slab(grown(outline, picture), thick + 0.04, show, bevel=0.002, **where)
+def inset(outline, by):
+    """
+    The shape that lies `by` inside an outline, the same distance from it all the way round, as one or more smooth outlines.
+    It is found by measuring: every point of a fine grid is given its distance from the outline, and the line where that
+    distance is exactly `by` is traced. So it holds for any shape: round a corner it is an arc, through a narrow neck it
+    narrows, and where the shape is thinner than twice `by` it simply stops.
+    """
+    step = 0.006
+    points = np.array([(point.x, point.y) for point in outline])
+    starts, ends = points, np.roll(points, -1, axis=0)
+    low, high = points.min(axis=0) - step * 2, points.max(axis=0) + step * 2
+    across, up = np.arange(low[0], high[0], step), np.arange(low[1], high[1], step)
+    x, y = np.meshgrid(across, up)
+    near = np.full(x.shape, 1e9)
+    inside = np.zeros(x.shape, dtype=bool)
+    for (ax, ay), (bx, by_) in zip(starts, ends):
+        dx, dy = bx - ax, by_ - ay
+        long = dx * dx + dy * dy
+        if long < 1e-14:
+            continue
+        part = np.clip(((x - ax) * dx + (y - ay) * dy) / long, 0.0, 1.0)
+        near = np.minimum(near, np.hypot(x - (ax + part * dx), y - (ay + part * dy)))
+        crosses = ((ay > y) != (by_ > y)) & (x < ax + (y - ay) * dx / (dy if abs(dy) > 1e-14 else 1e-14))
+        inside ^= crosses
+    field = np.where(inside, near, -near) - by            # above zero: inside the inset shape
+    # Trace the zero line, square by square (marching squares): each square the line passes through gives one short piece.
+    def cut(first, second):                                # where the line crosses between two grid points
+        (r1, c1), (r2, c2) = first, second
+        a, b = field[r1, c1], field[r2, c2]
+        t = a / (a - b)
+        return (across[c1] + (across[c2] - across[c1]) * t, up[r1] + (up[r2] - up[r1]) * t)
+
+    above = field > 0
+    mixed = np.argwhere((above[:-1, :-1].astype(int) + above[1:, :-1] + above[:-1, 1:] + above[1:, 1:]) % 4 != 0)
+    joins = {}
+    for row, column in mixed:
+        corners = [(row, column), (row, column + 1), (row + 1, column + 1), (row + 1, column)]
+        sides = [(corners[i], corners[(i + 1) % 4]) for i in range(4) if above[corners[i]] != above[corners[(i + 1) % 4]]]
+        for pair in (sides[:2], sides[2:]):
+            if len(pair) != 2:
+                continue
+            one, two = tuple(sorted(pair[0])), tuple(sorted(pair[1]))
+            joins.setdefault(one, []).append(two)
+            joins.setdefault(two, []).append(one)
+    traced, seen = [], set()
+    for begin in joins:
+        if begin in seen:
+            continue
+        loop, here, came = [], begin, None
+        while here not in seen:
+            seen.add(here)
+            loop.append(cut(*here))
+            onward = [other for other in joins[here] if other != came and other not in seen]
+            if not onward:
+                break
+            came, here = here, onward[0]
+        if len(loop) > 24:                                 # small specks are left out
+            traced.append([Vector(point) for point in loop[::2]])
+    return traced
+
+
+def glazed(icon, outline, thick, show="field", **where):
+    """A lit screen set into the front of a slab: the case shows round it as a margin of one width, the same on every object."""
+    icon.slab(inset(outline, LOOK["margin"]), thick + 0.008, show, bevel=0.002, **where)
 
 
 def stand(icon, top, behind, wide, back, opens=19.0):
@@ -229,16 +292,15 @@ def surveyhub(made):
     back = 11.0
     icon = Icon(made, lean=-back)
     body = box(1.7, 2.25, 0.26)
-    icon.slab(body, 0.24, "anodised", bevel=0.06)
-    icon.slab(grown(body, 0.94), 0.27, "black", bevel=0.01)
-    icon.slab(box(1.48, 2.0, 0.2), 0.28, "field", bevel=0.002)                                          # the screen, edge to edge
-    icon.slab(stroke([(-0.3, 0.02), (-0.08, -0.22), (0.38, 0.3)], 0.13), 0.29, "litwhite", at=(0.0, 0.0, 0.26), bevel=0.004)
+    icon.slab(body, 0.24, "anodised", bevel=LOOK["margin"] * 0.6)
+    glazed(icon, body, 0.24)                                                                            # the screen: the whole front, inside its margin
+    icon.slab(stroke([(-0.3, 0.02), (-0.08, -0.22), (0.38, 0.3)], 0.13), 0.258, "litwhite", at=(0.0, 0.0, 0.26), bevel=0.004)
     if not SIMPLE:
         # The rating bar, on the screen: a dark strip with five lit places, the chosen one larger and in the accent.
-        icon.slab(box(1.3, 0.36, 0.18), 0.285, "black", at=(0.0, 0.0, -0.7), bevel=0.003)
+        icon.slab(box(1.3, 0.36, 0.18), 0.254, "black", at=(0.0, 0.0, -0.7), bevel=0.003)
         for index, x in enumerate((-0.48, -0.24, 0.0, 0.24, 0.48)):
             chosen = index == 3
-            icon.slab(disc(0.11 if chosen else 0.07, 40), 0.29, "litorange" if chosen else "litwhite", at=(x, 0.0, -0.7), bevel=0.003)
+            icon.slab(disc(0.11 if chosen else 0.07, 40), 0.26, "litorange" if chosen else "litwhite", at=(x, 0.0, -0.7), bevel=0.003)
     icon.slab(box(0.8, 0.34, 0.1), 0.4, "alu", at=(0.0, 0.0, 1.04), bevel=0.04)
     stand(icon, 1.1, 0.14, 1.1, back)
     return icon
@@ -249,15 +311,15 @@ def translationhub(made):
     icon = Icon(made, lean=-11)
 
     def knob(radius, first, last, steps=24):
-        return [(0.17 + radius * math.cos(math.radians(first + (last - first) * i / steps)), 0.1 + radius * math.sin(math.radians(first + (last - first) * i / steps)), 0.0) for i in range(steps + 1)]
+        return [(0.21 + radius * math.cos(math.radians(first + (last - first) * i / steps)), 0.1 + radius * math.sin(math.radians(first + (last - first) * i / steps)), 0.0) for i in range(steps + 1)]
 
-    left = rounded([(-1.25, -0.6, 0.3), (-0.95, -0.6, 0.03), (-1.0, -1.0, 0.06), (-0.55, -0.6, 0.03), (0.0, -0.6, 0.2)] + knob(0.2, -150, 150) + [(0.0, 0.85, 0.2), (-1.25, 0.85, 0.3)])
-    right = rounded([(0.06, -0.85, 0.2), (0.6, -0.85, 0.03), (1.05, -1.25, 0.06), (1.0, -0.85, 0.03), (1.3, -0.85, 0.3), (1.3, 0.6, 0.3), (0.06, 0.6, 0.2)] + knob(0.25, 116, -116))
-    icon.slab(left, 0.26, "anodised", bevel=0.06)
-    glazed(icon, shift(box(1.02, 1.2, 0.22), -0.64, 0.13), 0.26, glass=1.0, picture=0.9)
+    left = rounded([(-1.25, -0.6, 0.3), (-1.02, -0.6, 0.04), (-1.08, -1.1, 0.09), (-0.42, -0.6, 0.04), (0.0, -0.6, 0.2)] + knob(0.3, -134.4, 134.4, 40) + [(0.0, 0.85, 0.2), (-1.25, 0.85, 0.3)])
+    right = rounded([(0.06, -0.85, 0.2), (0.6, -0.85, 0.03), (1.05, -1.25, 0.06), (1.0, -0.85, 0.03), (1.3, -0.85, 0.3), (1.3, 0.6, 0.3), (0.06, 0.6, 0.2)] + knob(0.35, 115.4, -115.4, 40))
+    icon.slab(left, 0.26, "anodised", bevel=LOOK["margin"] * 0.6)
+    glazed(icon, left, 0.26)                                                                            # its whole face is the screen, knob and all, inside its margin
     icon.slab(right, 0.22, "glass", bevel=0.06)
     if not SIMPLE:
-        icon.slab([shift(disc(0.085, 32), x) for x in (0.6, 0.83, 1.06)], 0.06, "litwhite", at=(0.0, -0.02, -0.12), bevel=0.02)
+        icon.slab([shift(disc(0.085, 32), x) for x in (0.7, 0.92, 1.14)], 0.06, "litwhite", at=(0.0, -0.02, -0.12), bevel=0.02)
     return icon
 
 
@@ -267,8 +329,8 @@ def correspondencehub(made):
     icon.slab(rounded([(-1.1, 0.6, 0.12), (1.1, 0.6, 0.12), (0.0, 1.5, 0.26)]), 0.07, "anodised", at=(0.0, 0.14, 0.0), tip=-10)
     icon.slab(box(2.2, 1.4, 0.2), 0.1, "anodised", at=(0.0, 0.1, 0.0), bevel=0.04)
     letter = dict(at=(0.05, 0.0, 0.5), roll=3)
-    icon.slab(box(1.8, 1.5, 0.14), 0.06, "black", bevel=0.02, **letter)
-    icon.slab(box(1.64, 1.34, 0.1), 0.07, "field", bevel=0.002, **letter)
+    icon.slab(box(1.8, 1.5, 0.16), 0.06, "anodised", bevel=0.02, **letter)
+    glazed(icon, box(1.8, 1.5, 0.16), 0.06, **letter)
     icon.slab(rounded([(-1.1, -0.7, 0.2), (1.1, -0.7, 0.2), (1.1, 0.7, 0.12), (0.0, -0.1, 0.18), (-1.1, 0.7, 0.12)]), 0.12, "alu", at=(0.0, -0.1, 0.0), bevel=0.04)
     dome(icon, 0.19, (0.0, -0.165, -0.14), on="litorange", glass="glassorange")
     return icon
@@ -279,8 +341,8 @@ def aderp(made):
     icon = Icon(made)
     icon.slab(box(1.9, 1.2, 0.36), 0.14, "alu", at=(0.0, 0.0, -1.0), flat=True, bevel=0.05)
     tower = dict(at=(-0.4, 0.14, 0.2))
-    icon.slab(box(0.95, 2.26, 0.2), 0.34, "anodised", bevel=0.06, **tower)
-    glazed(icon, box(0.95, 2.26, 0.2), 0.34, glass=0.9, picture=0.8, **tower)
+    icon.slab(box(0.95, 2.26, 0.2), 0.34, "anodised", bevel=LOOK["margin"] * 0.6, **tower)
+    glazed(icon, box(0.95, 2.26, 0.2), 0.34, **tower)
     if not SIMPLE:
         for level, x in enumerate((0.0, 0.03, -0.02, 0.02)):
             icon.slab(disc(0.27), 0.1, "alu", at=(0.42 + x, -0.24, -0.87 + 0.105 * level), flat=True, bevel=0.03)
@@ -295,15 +357,15 @@ def aderp(made):
 def committeehub(made):
     """A round table with six empty chairs: its top a sheet of lit glass carrying a tick."""
     icon = Icon(made, lean=22)
-    icon.slab(disc(0.98, 96), 0.2, "anodised", at=(0.0, 0.0, 0.0), flat=True, bevel=0.06)
-    icon.slab(disc(0.88, 96), 0.23, "black", at=(0.0, 0.0, 0.0), flat=True, bevel=0.01)
-    icon.slab(disc(0.8, 96), 0.24, "field", at=(0.0, 0.0, 0.0), flat=True, bevel=0.002)
-    icon.slab(stroke([(-0.3, -0.03), (-0.08, 0.22), (0.36, -0.3)], 0.13), 0.26, "litwhite", at=(0.0, 0.0, 0.0), flat=True, bevel=0.004)
+    icon.slab(disc(0.98, 96), 0.2, "anodised", at=(0.0, 0.0, 0.0), flat=True, bevel=LOOK["margin"] * 0.6)
+    glazed(icon, disc(0.98, 96), 0.2, at=(0.0, 0.0, 0.0), flat=True)
+    icon.slab(stroke([(-0.3, -0.03), (-0.08, 0.22), (0.36, -0.3)], 0.13), 0.218, "litwhite", at=(0.0, 0.0, 0.0), flat=True, bevel=0.004)
     icon.slab(disc(0.3), 0.6, "steel", at=(0.0, 0.0, -0.36), flat=True, bevel=0.03)
     icon.slab(disc(0.62), 0.1, "steel", at=(0.0, 0.0, -0.66), flat=True, bevel=0.03)
     for seat in range(6):
         angle = 30 + seat * 60
-        icon.slab(arc(1.1, 1.52, angle - 17, angle + 17), 0.13, "glass", at=(0.0, 0.0, -0.24), flat=True, bevel=0.045)
+        # The seat stops just inside its back, a little narrower and higher than it, so no two of their faces lie in the same place.
+        icon.slab(arc(1.1, 1.435, angle - 15, angle + 15), 0.13, "glass", at=(0.0, 0.0, -0.21), flat=True, bevel=0.045)
         icon.slab(arc(1.42, 1.56, angle - 17, angle + 17), 0.62, "anodised", at=(0.0, 0.0, 0.0), flat=True, bevel=0.045)
     return icon
 
@@ -312,23 +374,25 @@ def onehub(made):
     """Everything in one place. The FLAT red: one low, wide desk slab raised a little at the back, with three glass tiles docked in a row: an envelope, a calendar page, and a folder under a glass tile on its way in."""
     rise = 32.0
     icon = Icon(made, lean=rise)
-    icon.slab(box(2.76, 1.2, 0.34), 0.2, "anodised", at=(0.0, 0.0, 0.0), flat=True, bevel=0.07)
-    icon.slab(box(2.3, 0.67, 0.06), 0.06, "anodised", at=(0.0, 0.5, -0.435), bevel=0.02)                                     # the leg it rests on
-    tile = box(0.8, 0.84, 0.22)
-    for x in (-0.87, 0.0, 0.87):
+    side, gap = 0.84, LOOK["margin"]                                         # three tiles, with the margin round each of them and between them
+    place = side + gap
+    icon.slab(box(side * 3 + gap * 4, side + gap * 2, 0.24 + gap), 0.2, "anodised", at=(0.0, 0.0, 0.0), flat=True, bevel=gap * 0.6)
+    icon.slab(box(2.3, 0.6, 0.06), 0.06, "anodised", at=(0.0, 0.4, -0.4), bevel=0.02)                                      # the leg it rests on
+    tile = box(side, side, 0.24)
+    for x in (-place, 0.0, place):
         icon.slab(tile, 0.03, "black", at=(x, 0.0, 0.1), flat=True, bevel=0.008)
     high = 0.118
     folder = rounded([(-0.28, 0.2, 0.05), (0.28, 0.2, 0.05), (0.28, -0.14, 0.05), (0.0, -0.14, 0.03), (-0.08, -0.22, 0.03), (-0.28, -0.22, 0.05)])
     if SIMPLE:
-        for x, light in ((-0.87, "litwhite"), (0.0, "litorange")):
+        for x, light in ((-place, "litwhite"), (0.0, "litorange")):
             icon.slab(grown(tile, 0.62), 0.012, light, at=(x, 0.0, high), flat=True, bevel=0.002)
     else:
-        icon.slab(box(0.52, 0.38, 0.07), 0.012, "litwhite", at=(-0.87, 0.0, high), flat=True, bevel=0.002)                   # envelope
-        icon.slab(stroke([(-0.24, -0.17), (0.0, 0.03), (0.24, -0.17)], 0.05), 0.016, "black", at=(-0.87, 0.0, high), flat=True, bevel=0.002)
+        icon.slab(box(0.52, 0.38, 0.07), 0.012, "litwhite", at=(-place, 0.0, high), flat=True, bevel=0.002)                   # envelope
+        icon.slab(stroke([(-0.24, -0.17), (0.0, 0.03), (0.24, -0.17)], 0.05), 0.016, "black", at=(-place, 0.0, high), flat=True, bevel=0.002)
         icon.slab(box(0.48, 0.34, 0.06), 0.012, "litwhite", at=(0.0, -0.08, high), flat=True, bevel=0.002)                   # calendar page
         icon.slab(box(0.48, 0.12, 0.05), 0.012, "litorange", at=(0.0, 0.22, high), flat=True, bevel=0.002)
-    icon.slab(folder, 0.012, "lit", at=(0.87, 0.0, high), flat=True, bevel=0.002)                                           # folder
-    icon.slab(tile, 0.1, "glass", at=(0.87, 0.0, 0.36), flat=True, bevel=0.04)                                               # the tile on its way in
+    icon.slab(folder, 0.012, "lit", at=(place, 0.0, high), flat=True, bevel=0.002)                                           # folder
+    icon.slab(tile, 0.1, "glass", at=(place, 0.0, 0.36), flat=True, bevel=0.04)                                               # the tile on its way in
     return icon
 
 
@@ -345,12 +409,12 @@ def servicehub(made):
     for index in range(count):
         pulled = index == 1
         card = dict(at=(0.0, -0.6 + index * 1.24 / (count - 1), 0.5 if pulled else -0.05), tip=-7)
-        icon.slab(box(1.3, 0.95, 0.1), 0.06, "black" if pulled else "glass", bevel=0.02, **card)
+        icon.slab(box(1.3, 0.95, 0.12), 0.06, "anodised" if pulled else "glass", bevel=0.02, **card)
+        if pulled:
+            glazed(icon, box(1.3, 0.95, 0.12), 0.06, **card)
         if not SIMPLE:
             tab = shift(rounded([(-0.17, -0.1, 0.0), (0.17, -0.1, 0.0), (0.17, 0.09, 0.07), (-0.17, 0.09, 0.07)]), -0.42 + (index % 3) * 0.42, 0.52)
-            icon.slab(tab, 0.06, "black" if pulled else "glass", bevel=0.02, **card)
-        if pulled:
-            icon.slab(box(1.16, 0.81, 0.07), 0.07, "field", bevel=0.002, **card)
+            icon.slab(tab, 0.06, "anodised" if pulled else "glass", bevel=0.02, **card)
     return icon
 
 
@@ -377,8 +441,8 @@ def knowledge(made):
         icon.slab(shift(box(0.3, 0.08, 0.035), 0.0, 0.45), 0.75, "lit", at=(-0.7, 0.0, -0.165), bevel=0.003)
     icon.slab(box(0.5, 1.82, 0.12), 0.74, "glass", at=(-0.12, 0.0, -0.03), bevel=0.05)
     third = dict(at=(0.5, 0.0, -0.29))
-    icon.slab(box(0.62, 1.3, 0.12), 0.74, "anodised", bevel=0.05, **third)
-    glazed(icon, box(0.62, 1.3, 0.12), 0.74, glass=0.82, picture=0.68, **third)
+    icon.slab(box(0.62, 1.3, 0.12), 0.74, "anodised", bevel=LOOK["margin"] * 0.6, **third)
+    glazed(icon, box(0.62, 1.3, 0.12), 0.74, **third)
     return icon
 
 
@@ -387,12 +451,11 @@ def askbar(made):
     back = 11.0
     icon = Icon(made, lean=-back)
     bar = box(2.8, 0.86, 0.43)
-    icon.slab(bar, 0.3, "anodised", bevel=0.06)
-    icon.slab(grown(bar, 0.95), 0.33, "black", bevel=0.01)
-    icon.slab(box(2.52, 0.62, 0.31), 0.34, "field", bevel=0.002)
+    icon.slab(bar, 0.3, "anodised", bevel=LOOK["margin"] * 0.6)
+    glazed(icon, bar, 0.3)
     if not SIMPLE:
-        icon.slab(box(0.045, 0.34, 0.02), 0.36, "litwhite", at=(-0.95, 0.0, 0.0), bevel=0.003)
-    dome(icon, 0.21, (0.95, -0.172, 0.0), on="litorange", glass="glassorange")
+        icon.slab(box(0.045, 0.3, 0.02), 0.318, "litwhite", at=(-0.9, 0.0, 0.0), bevel=0.003)
+    dome(icon, 0.19, (0.93, -0.158, 0.0), on="litorange", glass="glassorange")
     stand(icon, 0.43, 0.15, 1.7, back)
     return icon
 
@@ -415,7 +478,7 @@ def home(made):
     """Home: the hub. A round base of dark glass with a glowing glass dome at its middle, and nine glass studs round it, each lit in one platform's colour."""
     icon = Icon(made, lean=16)
     icon.slab(disc(1.32, 96), 0.18, "alu", at=(0.0, 0.0, -0.7), flat=True, bevel=0.06)
-    icon.slab(disc(1.2, 96), 0.2, "black", at=(0.0, 0.0, -0.7), flat=True, bevel=0.01)
+    icon.slab(disc(1.32 - LOOK["margin"], 96), 0.2, "black", at=(0.0, 0.0, -0.7), flat=True, bevel=0.01)
     icon.ball(0.5, "glass", (0.0, 0.0, -0.42))
     icon.ball(0.32, "glow", (0.0, 0.0, -0.42))
     icon.slab(arc(0.5, 0.56, 0, 359.9, steps=96), 0.21, "lit", at=(0.0, 0.0, -0.7), flat=True, bevel=0.003)
@@ -538,10 +601,26 @@ def frame(eye, things):
         nearer = away * (1.0 - max(max(wide, tall) / LOOK["fills"], math.sqrt(wide * tall) / LOOK["weight"]))
         eye.location += turned @ Vector((0.0, 0.0, -nearer))
         away -= nearer
+    return away
+
+
+def measured(colour, build):
+    """
+    Sets the margin round this object's screens to LOOK["bezel"] of the width of its icon. The object is built once only to
+    see how large it comes out in its square (which does not depend on the margin), and that gives the margin in its own size.
+    """
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    made = materials(colour)
+    eye = studio(made)
+    icon = build(made)
+    away = frame(eye, [thing for thing in bpy.context.scene.collection.objects if thing.parent == icon.root])
+    LOOK["margin"] = LOOK["bezel"] * away * 36.0 / LOOK["lens"]
+    print(f"margin {LOOK['margin']:.4f}")
 
 
 def shoot(name, colour, build):
     """Builds one object and renders all of its layers. With SIMPLE set, only the small version and its own light."""
+    measured(colour, build)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     made = materials(colour)
@@ -637,8 +716,6 @@ def models():
     """
     import json
 
-    import numpy as np
-
     def web(colour):
         return "#" + "".join(f"{round(max(0.0, min(1.0, v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055)) * 255):02x}" for v in colour[:3])
 
@@ -673,6 +750,7 @@ def models():
     for name, colour, build in OBJECTS:
         if JUST and name != JUST:
             continue
+        measured(colour, build)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         scene = bpy.context.scene
         made = materials(colour)

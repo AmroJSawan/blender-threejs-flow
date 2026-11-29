@@ -20,7 +20,7 @@ OUT = Path(__file__).resolve().parent.parent / "platforms" / "out"
 SIZES = (2048, 1024, 512)
 SMALL = (256, 128, 64)
 WHITE, BLACK = (255, 255, 255), (14, 15, 18)
-GLOW = {"wide": 0.022, "strong": 0.5}   # how far the light of lit parts spreads (share of the picture), and how strongly it shows
+GLOW = {"wide": 0.022, "strong": 0.28}   # how far the light of lit parts spreads (share of the picture), and how strongly it shows
 NAMES = [path.name for path in sorted(OUT.iterdir()) if (path / "object.png").exists()]
 
 

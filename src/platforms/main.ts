@@ -43,16 +43,16 @@ const settings = {
   /** The baked light also shades what a metal reflects: the light that counts as fully lit, and how strongly it shades. */
   shade: { full: 0.75, strength: 0.9 },
   /** Bloom on lit parts: kept low and wide. */
-  bloom: { strength: { dark: 0.3, light: 0.1 }, radius: 0.85, threshold: 1.0 },
+  bloom: { strength: { dark: 0.12, light: 0.04 }, radius: 0.9, threshold: 1.0 },
   /** Frosted glass: how rough (0 clear … 1 milky), how thick it counts as, how much light passes straight through it, and how much it glows of itself, as frosting does when lit. */
   frost: 0.5,
   thick: 0.35,
   through: 0.7,
   milk: 0.1,
   /** How much a lit part inside or under frosted glass lights the glass itself. */
-  glows: 0.55,
+  glows: 0.36,
   /** The lit screens: how bright, and how fast their colour flows (0 = still). */
-  screen: { bright: 1.08, flows: 1 },
+  screen: { bright: 1.0, flows: 1 },
   /** Soft shading where parts meet. */
   nooks: { radius: 0.16, strength: 0.4 },
   /** The idle sway: how far (degrees) and how long one swing takes (s). */
@@ -188,10 +188,10 @@ function material(from: THREE.MeshStandardMaterial, about: About, light: THREE.T
   if (name === 'Steel') return metal(from.color, 0.45)
   if (name === 'Black') return baked(new THREE.MeshPhysicalMaterial({ color: '#08080a', roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, ...lightMap }))
   if (name === 'Field') return field(about.field)
-  if (name === 'Lit White') return lit(1.5)
+  if (name === 'Lit White') return lit(1.1)
   if (name === 'Lit Dim') return lit(0.4)
-  if (name === 'Glow') return lit(1.6)
-  if (name.startsWith('Lit') || name.startsWith('Stud')) return lit(2.2)
+  if (name === 'Glow') return lit(1.15)
+  if (name.startsWith('Lit') || name.startsWith('Stud')) return lit(1.35)
   return baked(new THREE.MeshPhysicalMaterial({ color: from.color, roughness: 0.42, clearcoat: 0.2, ...lightMap, ...shadeMap }))
 }
 
