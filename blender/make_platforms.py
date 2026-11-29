@@ -67,6 +67,7 @@ LOOK = {
     "grey": 0.6,                 # … the light grey clay
     "frost": 0.6,
     "bevel": 0.03,
+    "tab": 0.03,                  # how rounded the corners of a card's tab are
     "bezel": 0.02,                # the case left clear round every screen, as a share of the icon's width (the square it is framed in): the same on every icon
     "margin": 0.066,              # … which, for the object being built, is this much of it (m). Worked out per object by `measured`
     "few": 16 if TEST else 48,    # samples for the layers that are only shadow or only the object's own light
@@ -416,22 +417,25 @@ def servicehub(made):
     icon.slab(box(0.56, 0.14, 0.07), 0.12, "alu", at=(0.0, -1.09, -0.3), bevel=0.04)
 
     def card(tab):
-        """A card and its tab as one shape, every corner rounded, the two inner ones too. `tab` is -1, 0 or 1: at the left, the middle or the right."""
+        """A card and its tab as one shape, its inner corners rounded a little. `tab` is -1, 0 or 1 (at the left, the middle or the right), or None for a plain card."""
         wide, tall, high, half = 0.65, 0.475, 0.19, 0.17
         top = tall + high
+        soft = LOOK["tab"]
+        if tab is None:
+            return box(wide * 2, tall * 2, 0.1)
         if tab < 0:
-            shape = [(-wide, -tall, 0.1), (wide, -tall, 0.1), (wide, tall, 0.1), (-wide + half * 2, tall, 0.07), (-wide + half * 2, top, 0.07), (-wide, top, 0.07)]
+            shape = [(-wide, -tall, 0.1), (wide, -tall, 0.1), (wide, tall, 0.1), (-wide + half * 2, tall, soft), (-wide + half * 2, top, soft), (-wide, top, soft)]
         elif tab > 0:
-            shape = [(-wide, -tall, 0.1), (wide, -tall, 0.1), (wide, top, 0.07), (wide - half * 2, top, 0.07), (wide - half * 2, tall, 0.07), (-wide, tall, 0.1)]
+            shape = [(-wide, -tall, 0.1), (wide, -tall, 0.1), (wide, top, soft), (wide - half * 2, top, soft), (wide - half * 2, tall, soft), (-wide, tall, 0.1)]
         else:
-            shape = [(-wide, -tall, 0.1), (wide, -tall, 0.1), (wide, tall, 0.1), (half, tall, 0.07), (half, top, 0.07), (-half, top, 0.07), (-half, tall, 0.07), (-wide, tall, 0.1)]
+            shape = [(-wide, -tall, 0.1), (wide, -tall, 0.1), (wide, tall, 0.1), (half, tall, soft), (half, top, soft), (-half, top, soft), (-half, tall, soft), (-wide, tall, 0.1)]
         return rounded(shape)
 
     count = 3 if SIMPLE else 5
     for index in range(count):
         pulled = index == 1
         where = dict(at=(0.0, -0.62 + index * 1.24 / (count - 1), 0.5 if pulled else -0.05), tip=-7)
-        shape = card((-1, 0, 1, -1, 0)[index])
+        shape = card(None if pulled else (-1, 0, 1, -1, 0)[index])   # the lit card is a plain rectangle: its screen needs no tab
         icon.slab(shape, 0.06, "anodised" if pulled else "glass", bevel=0.02, **where)
         if pulled:
             glazed(icon, shape, 0.06, **where)
