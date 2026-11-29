@@ -98,7 +98,7 @@ composer.addPass(bloom)
 composer.addPass(new OutputPass())
 
 // ---- materials, by the names Blender gave them ----
-/** A screen showing no page, only colour: the object's own run of colours flowing corner to corner, bending slowly as it goes. */
+/** A screen showing no page, only colour in motion: the object's own run of colours carried along by slow currents, with a long wave travelling through it corner to corner. */
 const flowing: THREE.ShaderMaterial[] = []
 function field(colours: string[]) {
   const made = new THREE.ShaderMaterial({
@@ -121,10 +121,17 @@ function field(colours: string[]) {
         return mix(mix(grain(cell), grain(cell + vec2(1.0, 0.0)), part.x), mix(grain(cell + vec2(0.0, 1.0)), grain(cell + vec2(1.0, 1.0)), part.x), part.y);
       }
       void main() {
-        float bend = cloud(at * 1.6 + vec2(time * 0.06, -time * 0.04)) + 0.5 * cloud(at * 3.1 - vec2(time * 0.05, time * 0.03));
-        float along = clamp((at.x + at.y) * 0.42 + (bend - 0.75) * 0.5 + 0.08, 0.0, 1.0) * 4.0;
+        float t = time * 0.22;
+        // The colour is carried along: every point is pushed by two slow currents, a wide one and a finer one that rides on it.
+        vec2 carried = at + 0.42 * (vec2(cloud(at * 1.3 + vec2(t, 0.35 * t)), cloud(at * 1.3 + vec2(-0.45 * t, t) + 7.3)) - 0.5);
+        carried += 0.2 * (vec2(cloud(carried * 2.7 - vec2(0.8 * t, 0.0)), cloud(carried * 2.7 + vec2(0.0, 0.6 * t) + 3.1)) - 0.5);
+        // … and a long wave travels across it, corner to corner, so the bands of colour are seen to go somewhere.
+        float wave = sin(carried.x * 3.4 - carried.y * 2.2 - t * 2.4) * 0.5 + sin(carried.x * 1.3 + carried.y * 2.9 + t * 1.5) * 0.5;
+        float along = clamp(carried.x * 0.56 + carried.y * 0.47 + wave * 0.24 + 0.08, 0.0, 1.0) * 4.0;
         vec3 colour = colours[0];
         for (int step = 0; step < 4; step++) colour = mix(colour, colours[step + 1], smoothstep(0.0, 1.0, along - float(step)));
+        // A soft light slides along the crest of the wave.
+        colour += 0.1 * smoothstep(0.55, 1.0, wave) * vec3(1.0);
         gl_FragColor = vec4(colour * bright, 1.0);
       }`,
   })

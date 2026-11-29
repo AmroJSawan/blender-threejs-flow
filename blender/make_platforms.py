@@ -225,18 +225,20 @@ def dome(icon, radius, at, on=None, glass="glass"):
 
 
 def surveyhub(made):
-    """A real thing, simplified: an answering pad. A tall unit with a clip, a lit panel carrying a tick, and five glass buttons to rate with, one pressed and lit."""
+    """A real thing, simplified: an answering pad. A tall unit with a clip, its whole front one touch screen: a tick on flowing colour, and along the bottom a bar of five places to rate with, drawn on the screen, one chosen."""
     back = 11.0
     icon = Icon(made, lean=-back)
     body = box(1.7, 2.25, 0.26)
     icon.slab(body, 0.24, "anodised", bevel=0.06)
     icon.slab(grown(body, 0.94), 0.27, "black", bevel=0.01)
-    face = -0.135
-    icon.slab(box(1.36, 1.0, 0.14), 0.01, "field", at=(0.0, face, 0.3), bevel=0.002)
-    icon.slab(stroke([(-0.24, 0.02), (-0.06, -0.18), (0.3, 0.24)], 0.11), 0.02, "litwhite", at=(0.0, face, 0.3), bevel=0.004)
-    for index, x in enumerate(() if SIMPLE else (-0.56, -0.28, 0.0, 0.28, 0.56)):
-        pressed = index == 3
-        dome(icon, 0.1, (x, face, -0.62), on="litorange" if pressed else "litwhite", glass="glassorange" if pressed else "glass")
+    icon.slab(box(1.48, 2.0, 0.2), 0.28, "field", bevel=0.002)                                          # the screen, edge to edge
+    icon.slab(stroke([(-0.3, 0.02), (-0.08, -0.22), (0.38, 0.3)], 0.13), 0.29, "litwhite", at=(0.0, 0.0, 0.26), bevel=0.004)
+    if not SIMPLE:
+        # The rating bar, on the screen: a dark strip with five lit places, the chosen one larger and in the accent.
+        icon.slab(box(1.3, 0.36, 0.18), 0.285, "black", at=(0.0, 0.0, -0.7), bevel=0.003)
+        for index, x in enumerate((-0.48, -0.24, 0.0, 0.24, 0.48)):
+            chosen = index == 3
+            icon.slab(disc(0.11 if chosen else 0.07, 40), 0.29, "litorange" if chosen else "litwhite", at=(x, 0.0, -0.7), bevel=0.003)
     icon.slab(box(0.8, 0.34, 0.1), 0.4, "alu", at=(0.0, 0.0, 1.04), bevel=0.04)
     stand(icon, 1.1, 0.14, 1.1, back)
     return icon
