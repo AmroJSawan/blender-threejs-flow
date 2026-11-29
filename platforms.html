@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Platform objects · baked in Blender, drawn live</title>
+  </head>
+  <body class="platforms-page">
+    <canvas id="view"></canvas>
+    <header>
+      <div>
+        <a href="./">← Lab</a>
+        <h1 id="title">Platform objects</h1>
+        <p>Light baked in Blender, drawn live. Drag to turn, scroll to move closer.</p>
+      </div>
+      <div class="switches">
+        <button id="turning" type="button" aria-pressed="true">Sway</button>
+        <button id="theme" type="button" aria-pressed="false">Light page</button>
+      </div>
+    </header>
+    <nav id="objects" aria-label="Objects"></nav>
+    <script type="module" src="/src/platforms/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+/* The platform objects: one object drawn live, filling the page; its name and two switches above, the set below. */
+.platforms-page { --page: #0e0f12; --ink: #f2f3f5; --quiet: rgba(242, 243, 245, 0.55); --line: rgba(242, 243, 245, 0.14); --held: rgba(242, 243, 245, 0.12);
+  height: 100vh; margin: 0; overflow: hidden; background: var(--page); color: var(--ink); font: 500 14px/1.4 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: -0.01em; transition: background 0.4s ease; }
+.platforms-page.light { --page: #f1f2f5; --ink: #14161a; --quiet: rgba(20, 22, 26, 0.55); --line: rgba(20, 22, 26, 0.14); --held: rgba(20, 22, 26, 0.08); }
+.platforms-page * { box-sizing: border-box; }
+.platforms-page canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.platforms-page header { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 22px; pointer-events: none; }
+.platforms-page header a { color: var(--quiet); text-decoration: none; pointer-events: auto; }
+.platforms-page header a:hover { color: var(--ink); }
+.platforms-page header h1 { margin: 8px 0 0; font-size: 17px; font-weight: 600; }
+.platforms-page header p { margin: 2px 0 0; color: var(--quiet); font-size: 12px; }
+.platforms-page .switches { display: flex; gap: 6px; pointer-events: auto; }
+.platforms-page nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; padding: 14px 16px 18px; overflow-x: auto; justify-content: safe center; scrollbar-width: none; }
+.platforms-page button { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 7px 13px; white-space: nowrap; cursor: pointer; }
+.platforms-page button:hover { background: var(--held); }
+.platforms-page button[aria-pressed='true'] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+.platforms-page button:focus-visible, .platforms-page header a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

@@ -1,0 +1,171 @@
+[
+  {
+    "name": "websitehub",
+    "colour": "#2b9bff",
+    "field": [
+      "#002dc4",
+      "#2b9bff",
+      "#66e0ff",
+      "#715cff",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "surveyhub",
+    "colour": "#a08a5b",
+    "field": [
+      "#636232",
+      "#a08a5b",
+      "#c19677",
+      "#c7ff5c",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "translationhub",
+    "colour": "#5b6cff",
+    "field": [
+      "#3000f4",
+      "#5b6cff",
+      "#669fff",
+      "#b75cff",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "correspondencehub",
+    "colour": "#0b4a8f",
+    "field": [
+      "#051561",
+      "#0b4a8f",
+      "#059fd3",
+      "#7a5cff",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "aderp",
+    "colour": "#c8372f",
+    "field": [
+      "#793a18",
+      "#c8372f",
+      "#e35271",
+      "#ffd05c",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "committeehub",
+    "colour": "#3a2fd0",
+    "field": [
+      "#3f1881",
+      "#3a2fd0",
+      "#5774e5",
+      "#d35cff",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "onehub",
+    "colour": "#ce3a30",
+    "field": [
+      "#7f3e19",
+      "#ce3a30",
+      "#e45774",
+      "#ffd25c",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "servicehub",
+    "colour": "#d9605c",
+    "field": [
+      "#ad5022",
+      "#d9605c",
+      "#ea7b96",
+      "#ffcd5c",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "onebot",
+    "colour": "#c239f0",
+    "field": [
+      "#ba09b2",
+      "#c239f0",
+      "#af69fc",
+      "#ff5cbc",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "knowledge",
+    "colour": "#149c7c",
+    "field": [
+      "#09585d",
+      "#149c7c",
+      "#0fde76",
+      "#5cbaff",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "askbar",
+    "colour": "#c239f0",
+    "field": [
+      "#ba09b2",
+      "#c239f0",
+      "#af69fc",
+      "#ff5cbc",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "empty",
+    "colour": "#7a86a6",
+    "field": [
+      "#474674",
+      "#7a86a6",
+      "#97b1c7",
+      "#9b5cff",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  },
+  {
+    "name": "home",
+    "colour": "#33457a",
+    "field": [
+      "#1e1c4a",
+      "#33457a",
+      "#3978b1",
+      "#9e5cff",
+      "#ff7a4a"
+    ],
+    "most": 4.0,
+    "ground": 8.0
+  }
+]

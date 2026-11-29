@@ -10,3 +10,5 @@ blender/frames/
 blender/cache_smoke/
 blender/cache_air/
 blender/models/
+# Stills and zips of the platform objects: made by npm run platforms, not kept here
+/platforms/

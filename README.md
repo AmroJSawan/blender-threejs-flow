@@ -12,6 +12,7 @@ Scroll, mouse, hover and fragment shaders are handled by a small vanilla three.j
 **Switches in 3D:** https://amrojsawan.github.io/blender-threejs-flow/switch3d.html
 **Switch in CSS:** https://amrojsawan.github.io/blender-threejs-flow/switch-css.html
 **Expressions:** https://amrojsawan.github.io/blender-threejs-flow/expressions.html
+**Platform objects:** https://amrojsawan.github.io/blender-threejs-flow/platforms.html
 
 **Stack:** three.js (WebGL 2) · GSAP ScrollTrigger · Lenis · Vite · TypeScript
 
@@ -475,3 +476,18 @@ Set `config.cards.enabled = false` to show the scroll scene on every screen.
 `npm run icons` renders everything (about half an hour); `-- --test` is small and quick; `-- --just wallet` renders one icon; `-- --just none` only rewrites `src/icons/icons.json`. That file lists the icons and palettes for the page, with each palette's backdrop as it actually came out under the light (`page`), so the page can take that colour and the large picture's edges fade into it. To add an icon, write a function like `wallet` and add it to `ICONS`; to add a palette, add a line to `PALETTES`.
 
 The page (`src/icons/main.ts`) only shows the pictures: one large, the set under it, a choice of palette, and the rules. The colours are shown as rendered (Blender's Standard view), because the film-like transforms wash a vivid palette out.
+
+## Platform objects: baked in Blender, drawn live
+
+`platforms.html` (lab study 14). Thirteen small objects, one per platform or portal piece (WebsiteHub, SurveyHub, TranslationHub, CorrespondenceHub, ADERP, CommitteeHub, OneHub, ServiceHub, OneBot, and a knowledge base, an ask bar, an empty state and a home hub). Each is made as a real thing, simplified: an anodised case in the platform's colour, a sheet of dark glass lit with flowing colour, frosted glass, matte metal. Pick one from the bar at the bottom (also `platforms.html?object=aderp`); drag to turn it, scroll to move closer; there is a dark and a light page.
+
+**How it is made.** `blender/make_platforms.py` models every object from the rounded slabs of the Icons set; each object is one function, and the shared look (`LOOK`) is at the top of the file. It makes two things:
+
+- **Models with baked light** (`npm run platforms:models`, about 45 minutes, into `public/platforms/<name>/`). All of an object's parts share one layout, and Cycles bakes the light that falls on them into one picture, `light.jpg`: the studio's light with its soft shadows, the light bounced between parts, and the light the object's own lit parts throw. It is stored without the parts' own colours, divided by `BAKE["most"]`. The shadow on the ground is baked as `shadow.png`. The model, `<name>.glb`, carries only shapes and material names.
+- **Stills** (`npm run platforms`, about two hours, into `platforms/out/`, which is not kept in the repository): each object for light pages, for dark pages, turned a little for hover, with its long shadow and a contact shadow as layers of their own, and a simpler small version. `blender/finish_platforms.py` makes the sizes, the WebP copies and the check sheets.
+
+Both take `-- --just <name>` for one object and `-- --test` for a small quick run.
+
+**How it is drawn.** `src/platforms/main.ts` makes the materials by name and lays the baked light on them, as the 3D switches page does. Only what depends on where you look from is worked out live: the shine of metal (shaded by the baked light, so a reflection is darker where the part is in shade), frosted glass, the flowing colour of the screens (a small shader), and a low, wide bloom on lit parts. A lit part inside a piece of frosted glass gives the glass its colour. Everything adjustable is in `settings` at the top of the file: `baked` (how strongly the baked light shows), `knee` (how far very bright baked light is eased off), `metal`, `frost`, `bloom`, `sway`.
+
+Known limits: frosted glass is not baked, so large glass pieces are plainer than in the stills; the baked light is fixed to the object and turns with it.
