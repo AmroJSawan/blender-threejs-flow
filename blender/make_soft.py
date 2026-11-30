@@ -207,57 +207,66 @@ def correspondencehub(made):
 
 
 def aderp(made):
-    """Finance and HR in one system: rising bars, and a glass coin."""
+    """Finance and HR in one system: a payment card of glass over a solid one, and a coin between them."""
     icon = Icon(made)
-    icon.slab(box(2.1, 1.9, 0.3), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
-    for x, tall in ((-0.56, 0.7), (-0.08, 1.05), (0.4, 1.4)):
-        icon.slab(box(0.36, tall, 0.12), 0.05, "paper", at=(x, MID, -0.72 + tall / 2), bevel=0.02)
-    icon.slab(disc(0.56, 96), 0.2, "glass", at=(0.56, GLASS, -0.56), bevel=0.085)
-    icon.slab(arc(0.25, 0.34, 0, 359.9, steps=72), 0.04, "paper", at=(0.56, TOP, -0.56), bevel=0.015)
+    icon.slab(box(1.9, 1.2, 0.2), 0.16, "back", at=(-0.12, BACK, 0.34), roll=8.0, bevel=0.07)
+    icon.slab(pill(1.9, 0.2), 0.012, "paper", at=(-0.12, BACK - 0.1, 0.34), roll=8.0, bevel=0.004)   # the card's stripe, edge to edge
+    coin = (0.5, MID, 0.56)
+    icon.slab(disc(0.5, 96), 0.07, "paper", at=coin, bevel=0.03)
+    icon.slab(arc(0.27, 0.35, 0, 359.9, steps=72), 0.012, "back", at=(coin[0], MID - 0.045, coin[2]), bevel=0.004)
+    card = dict(at=(0.1, GLASS, -0.3), roll=-6.0)
+    icon.slab(box(1.9, 1.2, 0.2), 0.2, "glass", bevel=0.085, **card)
+    on = dict(at=(0.1, TOP, -0.3), roll=-6.0)
+    icon.slab(moved(box(0.34, 0.26, 0.07), -0.95 + 0.2 + 0.17, 0.6 - 0.2 - 0.13), 0.04, "paper", bevel=0.015, **on)   # the chip
+    for group in range(4):                                                                                            # the number, as four dashes
+        icon.slab(moved(pill(0.24, 0.075), -0.95 + 0.2 + 0.12 + 0.34 * group, -0.6 + 0.2 + 0.04), 0.04, "paper", bevel=0.015, **on)
     return icon
 
 
 def committeehub(made):
-    """A round table and the six seats round it: the table a disc of glass."""
+    """A decision, made: a gavel with a head of glass, and the block it comes down on."""
     icon = Icon(made)
-    icon.slab(disc(1.14, 128), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
-    for seat in range(6):
-        angle = math.radians(30 + 60 * seat)
-        icon.slab(disc(0.21, 48), 0.05, "paper", at=(math.cos(angle) * 0.76, MID, math.sin(angle) * 0.76), bevel=0.02)
-    icon.slab(disc(0.62, 96), 0.2, "glass", at=(0.0, GLASS, 0.0), bevel=0.085)
+    icon.slab(box(2.0, 2.0, 0.44), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
+    icon.slab(pill(1.5, 0.19), 0.07, "paper", at=(0.22, MID, -0.1), roll=45.0, bevel=0.03)        # the handle, up to the left
+    icon.slab(pill(1.0, 0.2), 0.07, "paper", at=(-0.3, MID, -0.72), bevel=0.03)                   # the block
+    icon.slab(box(1.12, 0.62, 0.2), 0.2, "glass", at=(-0.31, GLASS, 0.43), roll=-45.0, bevel=0.085)   # the head, square to the handle
     return icon
 
 
 def onehub(made):
-    """Every app in one place: three tiles, and the fourth a larger one of glass."""
+    """Everything in one place: four small tiles drawn in under one large tile of glass, with one point at its middle."""
     icon = Icon(made)
-    icon.slab(box(2.1, 2.1, 0.42), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
-    for x, z in ((-0.45, 0.45), (0.45, 0.45), (-0.45, -0.45)):
-        icon.slab(box(0.72, 0.72, 0.2), 0.05, "paper", at=(x, MID, z), bevel=0.02)
-    icon.slab(box(1.04, 1.04, 0.28), 0.2, "glass", at=(0.5, GLASS, -0.5), bevel=0.085)
+    icon.slab(box(2.1, 2.1, 0.44), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
+    for x, z in ((-0.56, 0.56), (0.56, 0.56), (-0.56, -0.56), (0.56, -0.56)):
+        icon.slab(box(0.62, 0.62, 0.18), 0.05, "paper", at=(x, MID, z), bevel=0.02)
+    icon.slab(box(1.2, 1.2, 0.32), 0.2, "glass", at=(0.0, GLASS, 0.0), bevel=0.085)
+    icon.slab(disc(0.17, 48), 0.04, "paper", at=(0.0, TOP, 0.0), bevel=0.015)
     return icon
 
 
 def servicehub(made):
-    """Services, organised and easy to pick: a folder of sheets, its front a thick piece of frosted glass."""
+    """A request, sent: a filled card, and the glass button that submits it."""
     icon = Icon(made)
-    icon.slab(box(2.08, 1.72, 0.3), 0.16, "back", at=(0.0, 0.3, 0.06), bevel=0.07)
-    for x, z, roll, deep in ((0.36, 0.2, 9.0, 0.16), (0.1, 0.26, 3.0, 0.08), (-0.26, 0.3, -6.0, 0.0)):
-        sheet = dict(at=(x, deep, z), roll=roll)
-        icon.slab(box(1.08, 1.5, 0.13), 0.05, "paper", bevel=0.02, **sheet)
-    lines(icon, (0.5, 0.76, 0.76), 1.08, 1.5, (-0.26, 0.0, 0.3), roll=-6.0)
-    front = rounded([(-1.06, -0.72, 0.34), (1.06, -0.72, 0.34), (1.1, 0.42, 0.2), (-0.02, 0.42, 0.1), (-0.24, 0.6, 0.12), (-1.1, 0.6, 0.2)])
-    icon.slab(front, 0.2, "glass", at=(0.0, -0.34, -0.2), bevel=0.085)
+    icon.slab(box(1.9, 2.0, 0.3), 0.16, "back", at=(0.0, BACK, 0.06), bevel=0.07)
+    card = (0.0, MID, 0.2)
+    icon.slab(box(1.5, 1.6, 0.14), 0.05, "paper", at=card, bevel=0.02)
+    lines(icon, (0.5, 1.14, 1.14, 0.8), 1.5, 1.6, card, pad=0.18)
+    icon.slab(pill(1.9, 0.66), 0.2, "glass", at=(0.0, GLASS, -0.66), bevel=0.085)
+    icon.slab(pill(0.5, 0.08), 0.04, "paper", at=(-0.03, TOP, -0.66), bevel=0.015)                                      # an arrow on the button: go
+    icon.slab(stroke([(0.1, 0.15), (0.25, 0.0), (0.1, -0.15)], 0.08), 0.04, "paper", at=(0.0, TOP, -0.66), bevel=0.015)
     return icon
 
 
 def onebot(made):
-    """The assistant, with no face: a spark of light inside a ball of glass."""
+    """The assistant, with no face: the bar a question is typed into, a long pill of glass with a spark at one end and a round button at the other."""
     icon = Icon(made)
-    icon.slab(box(1.9, 1.9, 0.56), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
-    icon.slab(star(0.66), 0.05, "paper", at=(0.0, MID, 0.0), bevel=0.02)
-    icon.slab(disc(0.8, 128), 0.24, "glass", at=(0.0, GLASS, 0.0), bevel=0.1)
-    icon.slab(star(0.2), 0.04, "paper", at=(0.48, TOP - 0.05, 0.46), bevel=0.006)   # clear of the thicker glass
+    card = (-0.12, BACK, 0.4)
+    icon.slab(box(1.9, 1.0, 0.3), 0.16, "back", at=card, bevel=0.07)
+    lines(icon, (0.6, 1.1), 1.9, 1.0, (card[0], BACK - 0.1, card[2]), pad=0.26, pitch=0.2, material="paper")
+    icon.slab(pill(2.3, 0.74), 0.2, "glass", at=(0.0, GLASS, -0.3), bevel=0.085)
+    icon.slab(star(0.17), 0.04, "paper", at=(-0.8, TOP, -0.3), bevel=0.006)
+    icon.slab(pill(0.66, 0.075), 0.04, "paper", at=(-0.2, TOP, -0.3), bevel=0.015)
+    icon.slab(disc(0.22, 48), 0.04, "paper", at=(0.78, TOP, -0.3), bevel=0.015)
     return icon
 
 
@@ -272,26 +281,13 @@ def knowledge(made):
     return icon
 
 
-def askbar(made):
-    """The bar a question is typed into: a long pill of glass, a spark at one end and a round button at the other."""
-    icon = Icon(made)
-    card = (-0.12, BACK, 0.4)
-    icon.slab(box(1.9, 1.0, 0.3), 0.16, "back", at=card, bevel=0.07)
-    lines(icon, (0.6, 1.1), 1.9, 1.0, (card[0], BACK - 0.1, card[2]), pad=0.26, pitch=0.2, material="paper")
-    icon.slab(pill(2.3, 0.74), 0.2, "glass", at=(0.0, GLASS, -0.3), bevel=0.085)
-    icon.slab(star(0.17), 0.04, "paper", at=(-0.8, TOP, -0.3), bevel=0.006)
-    icon.slab(pill(0.66, 0.075), 0.04, "paper", at=(-0.2, TOP, -0.3), bevel=0.015)
-    icon.slab(disc(0.22, 48), 0.04, "paper", at=(0.78, TOP, -0.3), bevel=0.015)
-    return icon
-
-
 def empty(made):
-    """Nothing here yet: a glass tray, and above it the dashed outline of what will come."""
+    """Nothing here: the sign for null, a ring struck through, on a disc of glass."""
     icon = Icon(made)
-    icon.slab(box(2.1, 1.7, 0.3), 0.16, "back", at=(0.0, BACK, 0.2), bevel=0.07)
-    for dash in range(10):
-        icon.slab(arc(0.4, 0.49, 36 * dash, 36 * dash + 22, steps=12), 0.05, "paper", at=(0.0, MID, 0.5), bevel=0.02)
-    icon.slab(box(2.24, 1.0, 0.3), 0.2, "glass", at=(0.0, GLASS, -0.48), bevel=0.085)
+    icon.slab(box(1.9, 1.9, 0.44), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
+    icon.slab(disc(0.78, 128), 0.2, "glass", at=(0.0, GLASS, 0.0), bevel=0.085)
+    icon.slab(arc(0.33, 0.43, 45, 404.9, steps=72), 0.04, "paper", at=(0.0, TOP, 0.0), bevel=0.015)   # its join lies under the stroke
+    icon.slab(pill(1.24, 0.1), 0.04, "paper", at=(0.0, TOP - 0.01, 0.0), roll=-45.0, bevel=0.015)
     return icon
 
 
@@ -299,9 +295,7 @@ def home(made):
     """Where everything starts: a house, its lower half of glass."""
     icon = Icon(made)
     icon.slab(rounded([(-0.95, -0.9, 0.26), (0.95, -0.9, 0.26), (0.95, 0.22, 0.14), (0.0, 1.05, 0.22), (-0.95, 0.22, 0.14)]), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
-    icon.slab(box(0.62, 0.62, 0.16), 0.05, "paper", at=(0.0, MID, 0.14), bevel=0.02)
     icon.slab(box(2.2, 0.96, 0.3), 0.2, "glass", at=(0.0, GLASS, -0.52), bevel=0.085)
-    icon.slab(rounded([(-0.19, -0.25, 0.04), (0.19, -0.25, 0.04), (0.19, 0.25, 0.19), (-0.19, 0.25, 0.19)]), 0.04, "paper", at=(0.0, TOP, -0.52), bevel=0.015)
     return icon
 
 
@@ -309,7 +303,7 @@ OBJECTS = [
     ("websitehub", "#2b9bff", websitehub), ("surveyhub", "#a08a5b", surveyhub), ("translationhub", "#5b6cff", translationhub),
     ("correspondencehub", "#0b4a8f", correspondencehub), ("aderp", "#c8372f", aderp), ("committeehub", "#3a2fd0", committeehub),
     ("onehub", "#ce3a30", onehub), ("servicehub", "#d9605c", servicehub), ("onebot", "#c239f0", onebot),
-    ("knowledge", "#149c7c", knowledge), ("askbar", "#c239f0", askbar), ("empty", "#7a86a6", empty), ("home", "#33457a", home),
+    ("knowledge", "#149c7c", knowledge), ("empty", "#7a86a6", empty), ("home", "#33457a", home),
 ]
 
 
