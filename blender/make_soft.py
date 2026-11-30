@@ -236,17 +236,22 @@ def committeehub(made):
 
 
 def onehub(made):
-    """Everything made one: three rings, joined into one by a frame of glass that runs from the middle of each to the next."""
+    """One portal for every service: a single screen with all the apps on it, and a glass dock along its foot that holds the ones in use."""
     icon = Icon(made)
-    icon.slab(box(2.1, 2.1, 0.46), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
-    corners = ((-0.52, -0.42), (0.52, -0.42), (0.0, 0.48))
-    middle = (0.0, sum(z for _, z in corners) / 3)
-    for x, z in corners:
-        inward = math.degrees(math.atan2(middle[1] - z, middle[0] - x))   # the ring's join faces the middle, where the glass covers it
-        icon.slab(arc(0.15, 0.33, inward, inward + 359.9, steps=72), 0.06, "paper", at=(x, MID, z), bevel=0.025)
-    sized = lambda by, corner: rounded([(middle[0] + (x - middle[0]) * by, middle[1] + (z - middle[1]) * by, corner) for x, z in corners], steps=14)
-    frame = icon.slab(sized(1.42, 0.3), 0.2, "glass", at=(0.0, GLASS, 0.0), bevel=0.05)
-    cut(icon, frame, sized(0.58, 0.1), at=(0.0, GLASS, 0.0))
+    icon.slab(box(2.2, 1.9, 0.3), 0.16, "back", at=(0.0, BACK, 0.06), bevel=0.07)
+    screen = (0.0, MID, 0.18)
+    icon.slab(box(1.9, 1.5, 0.16), 0.05, "paper", at=screen, bevel=0.02)
+    side, pad = 0.3, 0.17
+    gap = (1.9 - 2 * pad - 4 * side) / 3   # four tiles across, the same margin left and right
+    for row in range(2):
+        for column in range(4):
+            x = -0.95 + pad + side / 2 + (side + gap) * column
+            z = 0.75 - pad - side / 2 - (side + gap * 0.6) * row
+            icon.slab(box(side, side, 0.09), 0.012, "back" if (row, column) in ((0, 1), (1, 3)) else "line", at=(screen[0] + x, MID - 0.035, screen[2] + z), bevel=0.004)
+    dock = -0.62
+    icon.slab(pill(2.0, 0.62), 0.2, "glass", at=(0.0, GLASS, dock), bevel=0.085)
+    for x in (-0.5, 0.0, 0.5):
+        icon.slab(box(0.34, 0.34, 0.1), 0.04, "paper", at=(x, TOP, dock), bevel=0.015)
     return icon
 
 
