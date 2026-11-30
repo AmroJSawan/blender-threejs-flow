@@ -236,15 +236,17 @@ def committeehub(made):
 
 
 def onehub(made):
-    """Every app in one place: a store's bag of glass, three app tiles standing in it, each with its own mark."""
+    """Everything made one: three rings, joined into one by a frame of glass that runs from the middle of each to the next."""
     icon = Icon(made)
-    icon.slab(arc(0.5, 0.62, 0, 180, steps=48), 0.1, "back", at=(0.0, BACK, 0.42), bevel=0.04)       # the handle, over the tiles
-    icon.slab(box(1.66, 1.2, 0.3), 0.16, "back", at=(0.0, BACK, -0.4), bevel=0.07)
-    marks = (disc(0.1, 40), star(0.15), pill(0.26, 0.09))
-    for (x, z, roll), mark in zip(((-0.56, 0.3, 8.0), (0.0, 0.46, 0.0), (0.56, 0.3, -8.0)), marks):
-        icon.slab(box(0.5, 0.5, 0.15), 0.06, "paper", at=(x, MID, z), roll=roll, bevel=0.025)
-        icon.slab(mark, 0.012, "back", at=(x, MID - 0.045, z + 0.06), roll=roll, bevel=0.004)
-    icon.slab(box(1.8, 1.22, 0.32), 0.2, "glass", at=(0.0, GLASS, -0.5), bevel=0.085)
+    icon.slab(box(2.1, 2.1, 0.46), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
+    corners = ((-0.52, -0.42), (0.52, -0.42), (0.0, 0.48))
+    middle = (0.0, sum(z for _, z in corners) / 3)
+    for x, z in corners:
+        inward = math.degrees(math.atan2(middle[1] - z, middle[0] - x))   # the ring's join faces the middle, where the glass covers it
+        icon.slab(arc(0.15, 0.33, inward, inward + 359.9, steps=72), 0.06, "paper", at=(x, MID, z), bevel=0.025)
+    sized = lambda by, corner: rounded([(middle[0] + (x - middle[0]) * by, middle[1] + (z - middle[1]) * by, corner) for x, z in corners], steps=14)
+    frame = icon.slab(sized(1.42, 0.3), 0.2, "glass", at=(0.0, GLASS, 0.0), bevel=0.05)
+    cut(icon, frame, sized(0.58, 0.1), at=(0.0, GLASS, 0.0))
     return icon
 
 
