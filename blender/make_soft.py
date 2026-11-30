@@ -224,23 +224,28 @@ def aderp(made):
 
 
 def committeehub(made):
-    """A decision, made: a gavel with a head of glass, and the block it comes down on."""
+    """A decision, made together: a ballot marked with a tick, going into a box of glass."""
     icon = Icon(made)
-    icon.slab(box(2.0, 2.0, 0.44), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
-    icon.slab(pill(1.5, 0.19), 0.07, "paper", at=(0.22, MID, -0.1), roll=45.0, bevel=0.03)        # the handle, up to the left
-    icon.slab(pill(1.0, 0.2), 0.07, "paper", at=(-0.3, MID, -0.72), bevel=0.03)                   # the block
-    icon.slab(box(1.12, 0.62, 0.2), 0.2, "glass", at=(-0.31, GLASS, 0.43), roll=-45.0, bevel=0.085)   # the head, square to the handle
+    icon.slab(box(2.0, 1.5, 0.3), 0.16, "back", at=(0.0, BACK, -0.3), bevel=0.07)
+    ballot = dict(at=(0.06, MID, 0.38), roll=-7.0)
+    icon.slab(box(1.2, 1.4, 0.14), 0.05, "paper", bevel=0.02, **ballot)
+    icon.slab(moved(stroke([(-0.25, 0.0), (-0.07, -0.18), (0.27, 0.2)], 0.11), 0.0, 0.3), 0.012, "back", at=(0.06, MID - 0.035, 0.38), roll=-7.0, bevel=0.004)
+    icon.slab(box(2.1, 1.3, 0.3), 0.2, "glass", at=(0.0, GLASS, -0.42), bevel=0.085)
+    icon.slab(pill(1.3, 0.1), 0.04, "paper", at=(0.0, TOP, 0.02), bevel=0.015)   # the slot
     return icon
 
 
 def onehub(made):
-    """Everything in one place: four small tiles drawn in under one large tile of glass, with one point at its middle."""
+    """Every app in one place, ready to get: three app tiles fanned out, the front one of glass with the arrow that brings it down."""
     icon = Icon(made)
-    icon.slab(box(2.1, 2.1, 0.44), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
-    for x, z in ((-0.56, 0.56), (0.56, 0.56), (-0.56, -0.56), (0.56, -0.56)):
-        icon.slab(box(0.62, 0.62, 0.18), 0.05, "paper", at=(x, MID, z), bevel=0.02)
-    icon.slab(box(1.2, 1.2, 0.32), 0.2, "glass", at=(0.0, GLASS, 0.0), bevel=0.085)
-    icon.slab(disc(0.17, 48), 0.04, "paper", at=(0.0, TOP, 0.0), bevel=0.015)
+    icon.slab(box(1.45, 1.45, 0.42), 0.16, "back", at=(-0.4, BACK, 0.26), roll=-13.0, bevel=0.07)
+    icon.slab(box(1.45, 1.45, 0.42), 0.07, "paper", at=(-0.02, MID, 0.04), roll=-2.0, bevel=0.03)
+    tile = dict(at=(0.38, GLASS, -0.24), roll=10.0)
+    icon.slab(box(1.45, 1.45, 0.42), 0.2, "glass", bevel=0.085, **tile)
+    on = dict(at=(0.38, TOP, -0.24), roll=10.0, bevel=0.015)
+    icon.slab(moved(pill(0.09, 0.5), 0.0, 0.14), 0.04, "paper", **on)                                        # the arrow's shaft
+    icon.slab(moved(stroke([(-0.2, 0.08), (0.0, -0.12), (0.2, 0.08)], 0.09), 0.0, 0.02), 0.046, "paper", **on)   # … its head, a touch thicker so it and the shaft share no face
+    icon.slab(moved(pill(0.62, 0.09), 0.0, -0.36), 0.04, "paper", **on)                                      # … and where it lands
     return icon
 
 
