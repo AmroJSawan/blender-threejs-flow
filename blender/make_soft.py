@@ -236,16 +236,15 @@ def committeehub(made):
 
 
 def onehub(made):
-    """Every app in one place, ready to get: three app tiles fanned out, the front one of glass with the arrow that brings it down."""
+    """Every app in one place: a store's bag of glass, three app tiles standing in it, each with its own mark."""
     icon = Icon(made)
-    icon.slab(box(1.45, 1.45, 0.42), 0.16, "back", at=(-0.4, BACK, 0.26), roll=-13.0, bevel=0.07)
-    icon.slab(box(1.45, 1.45, 0.42), 0.07, "paper", at=(-0.02, MID, 0.04), roll=-2.0, bevel=0.03)
-    tile = dict(at=(0.38, GLASS, -0.24), roll=10.0)
-    icon.slab(box(1.45, 1.45, 0.42), 0.2, "glass", bevel=0.085, **tile)
-    on = dict(at=(0.38, TOP, -0.24), roll=10.0, bevel=0.015)
-    icon.slab(moved(pill(0.09, 0.5), 0.0, 0.14), 0.04, "paper", **on)                                        # the arrow's shaft
-    icon.slab(moved(stroke([(-0.2, 0.08), (0.0, -0.12), (0.2, 0.08)], 0.09), 0.0, 0.02), 0.046, "paper", **on)   # … its head, a touch thicker so it and the shaft share no face
-    icon.slab(moved(pill(0.62, 0.09), 0.0, -0.36), 0.04, "paper", **on)                                      # … and where it lands
+    icon.slab(arc(0.5, 0.62, 0, 180, steps=48), 0.1, "back", at=(0.0, BACK, 0.42), bevel=0.04)       # the handle, over the tiles
+    icon.slab(box(1.66, 1.2, 0.3), 0.16, "back", at=(0.0, BACK, -0.4), bevel=0.07)
+    marks = (disc(0.1, 40), star(0.15), pill(0.26, 0.09))
+    for (x, z, roll), mark in zip(((-0.56, 0.3, 8.0), (0.0, 0.46, 0.0), (0.56, 0.3, -8.0)), marks):
+        icon.slab(box(0.5, 0.5, 0.15), 0.06, "paper", at=(x, MID, z), roll=roll, bevel=0.025)
+        icon.slab(mark, 0.012, "back", at=(x, MID - 0.045, z + 0.06), roll=roll, bevel=0.004)
+    icon.slab(box(1.8, 1.22, 0.32), 0.2, "glass", at=(0.0, GLASS, -0.5), bevel=0.085)
     return icon
 
 
