@@ -32,7 +32,7 @@ def finished(path, colour):
 COLOURS = {
     "websitehub": "#2b9bff", "surveyhub": "#a08a5b", "translationhub": "#5b6cff", "correspondencehub": "#0b4a8f", "aderp": "#c8372f",
     "committeehub": "#3a2fd0", "onehub": "#ce3a30", "servicehub": "#d9605c", "onebot": "#c239f0", "knowledge": "#149c7c",
-    "empty": "#7a86a6", "home": "#33457a",
+    "empty": "#a3a7b0", "home": "#33457a",
 }
 pages = []
 for name, colour in COLOURS.items():

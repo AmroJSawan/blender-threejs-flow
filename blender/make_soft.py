@@ -282,12 +282,9 @@ def knowledge(made):
 
 
 def empty(made):
-    """Nothing here: the sign for null, a ring struck through, on a disc of glass."""
+    """Nothing here: a plain grey rectangle."""
     icon = Icon(made)
-    icon.slab(box(1.9, 1.9, 0.44), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
-    icon.slab(disc(0.78, 128), 0.2, "glass", at=(0.0, GLASS, 0.0), bevel=0.085)
-    icon.slab(arc(0.33, 0.43, 45, 404.9, steps=72), 0.04, "paper", at=(0.0, TOP, 0.0), bevel=0.015)   # its join lies under the stroke
-    icon.slab(pill(1.24, 0.1), 0.04, "paper", at=(0.0, TOP - 0.01, 0.0), roll=-45.0, bevel=0.015)
+    icon.slab(box(2.2, 1.6, 0.3), 0.16, "back", at=(0.0, BACK, 0.0), bevel=0.07)
     return icon
 
 
@@ -303,7 +300,7 @@ OBJECTS = [
     ("websitehub", "#2b9bff", websitehub), ("surveyhub", "#a08a5b", surveyhub), ("translationhub", "#5b6cff", translationhub),
     ("correspondencehub", "#0b4a8f", correspondencehub), ("aderp", "#c8372f", aderp), ("committeehub", "#3a2fd0", committeehub),
     ("onehub", "#ce3a30", onehub), ("servicehub", "#d9605c", servicehub), ("onebot", "#c239f0", onebot),
-    ("knowledge", "#149c7c", knowledge), ("empty", "#7a86a6", empty), ("home", "#33457a", home),
+    ("knowledge", "#149c7c", knowledge), ("empty", "#a3a7b0", empty), ("home", "#33457a", home),
 ]
 
 
