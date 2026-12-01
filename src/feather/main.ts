@@ -31,6 +31,8 @@ type Leaf = {
   /** The angle the golden arc spans when the petal is fully open, and the side it curves to. */
   span: number
   side: number
+  /** How much of the leaf is shown, from the tip (1 or left out: all of it). Where it is cut short it closes in a round end. */
+  shown?: number
 }
 /** One half of the form: which petals of its series it has, how the series runs, and its leaf. */
 type Half = {
@@ -59,21 +61,22 @@ const near: Half = {
   leaf: { head: 0.7015864484485795, bend: -41.30343979716103, liftTip: 25.76710190061517, liftHead: 20.805329964457254, blade: 0.16578505843331126, tip: 0.5109554289840152, end: 0.4916957337358929, span: 95.97325876791137, side: 1 },
 }
 /**
- * The second half: the mirror image of the same kind of leaf, running the other way round. Its leaf, step and growth are fitted
- * to the reference's other wing and lower petals: wider, round at both ends, with a short round side. The place where its
- * petals meet is held behind the first half. With both halves the model's filled shape overlaps the reference's by 93%.
+ * The second half: the first half's own leaf, mirrored, running the other way round. Only the run of its series and where it
+ * sits are its own, fitted so that its blades land on the reference's other wing (tips about 23 px off on the 1920-wide still).
+ * Each of its petals is shown from the tip to just past the place where they all meet, which is held behind the first half.
+ * The reference's blades on this side are wider than the first half's, so the two halves now cover 80% of its shape.
  */
 const far: Half = {
   first: -4,
   last: 7,
-  turn: -18.98991182253565,
+  turn: -17.704513829567915,
   turn0: 39.928457720916825,
-  grow: 0.9976191931250725,
-  rise: 0.04141172912978806,
-  leaf: { head: 0.07320107229494094, bend: -37.757310144797934, liftTip: 21.405397951854155, liftHead: -5.05146278546822, blade: 0.2107326134581653, tip: 0.7952381768335888, end: 0.5544489331006727, span: 155.4282528892202, side: 1 },
+  grow: 1.0399047580636283,
+  rise: -0.04069088710717354,
+  leaf: { ...near.leaf, shown: 0.5665409148899472 },
 }
 /** Where the mirrored half sits when the form is open: turned about its own axis, enlarged, its pivot moved, its axis tilted. Shut, it lies in the first half's stack. */
-const mirror = { spin: 169.6987640315805, size: 1.8472473929171307, at: [-0.608568915903901, -0.9744108703107855, -0.3911258056626147], tilt: [-15.176822902286723, 24.79106762424146] }
+const mirror = { spin: 181.61838467467302, size: 1.9781534112123764, at: [-0.32799090559376665, -1.206448106708635, -1.1374084076753053], tilt: [-18.112420523209614, 23.171208800875934] }
 /** The camera that matches the reference still (a 1920 × 1792 picture): where it stands, how it is rolled, its lens and where its centre falls on the picture. */
 const still = { wide: 1920, tall: 1792, around: 99.9298248473354, above: 55.60168951388847, away: 11.914145910200672, roll: 32.05525737691998, lens: 5719.121754916604, centre: [579.0678957842042, 1177.3113536210367] }
 const settings = {
@@ -135,7 +138,8 @@ function petal(half: Half, index: number, open: number, lift: number): { left: T
   const span = THREE.MathUtils.degToRad(leaf.span * open)
   const mid: THREE.Vector3[] = []
   // Stations crowd towards both ends, where the outline turns fastest, so few are needed.
-  const places = Array.from({ length: stations }, (_, i) => (1 - Math.cos((Math.PI * i) / (stations - 1))) / 2)
+  const shown = leaf.shown ?? 1
+  const places = Array.from({ length: stations }, (_, i) => (shown * (1 - Math.cos((Math.PI * i) / (stations - 1)))) / 2)
   for (const t of places) {
     const [x, y] = golden(t, span)
     mid.push(tip.clone().addScaledVector(chord, x).addScaledVector(across, y * leaf.side * chord.length()))
@@ -143,12 +147,14 @@ function petal(half: Half, index: number, open: number, lift: number): { left: T
   // The half-width along it is one smooth swell, t^tip · (1 - t)^end, scaled so that its fullest place is `blade`.
   const peak = leaf.tip / (leaf.tip + leaf.end)
   const fullest = peak ** leaf.tip * (1 - peak) ** leaf.end
+  const closing = 0.12 * shown
   const along = new THREE.Vector3(0, 0, lift)
   const left: THREE.Vector3[] = []
   const right: THREE.Vector3[] = []
   mid.forEach((point, i) => {
     const t = places[i]
-    const wide = (leaf.blade * t ** leaf.tip * (1 - t) ** leaf.end) / fullest
+    const closed = shown < 1 && t > shown - closing ? Math.sqrt(Math.max(1 - ((t - (shown - closing)) / closing) ** 2, 0)) : 1
+    const wide = ((leaf.blade * t ** leaf.tip * (1 - t) ** leaf.end) / fullest) * closed
     const tangent = mid[Math.min(i + 1, stations - 1)].clone().sub(mid[Math.max(i - 1, 0)]).normalize()
     const side = flat.clone().cross(tangent).normalize().multiplyScalar(wide * size)
     left.push(point.clone().add(side).add(along))
