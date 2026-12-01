@@ -50,33 +50,37 @@ type Half = {
 /**
  * The first half. Its numbers are fitted to the reference's open pose: to the eight petals marked on it, to its outer
  * outline, and to its edge lines where this half is in clear view (blender-side study, kept out of the repository).
+ * All its petals meet at one point (no step along the axis), so that no blade crosses another; that costs some closeness
+ * to the reference, where the petals' roots are spread out: blade tips are about 22 px off on the 1920-wide still.
  */
 const near: Half = {
   first: 0,
   last: 7,
-  turn: -17.101658719488455,
-  turn0: 39.928457720916825,
-  grow: 1.1270509820412484,
-  rise: 0.14202327505937706,
-  leaf: { head: 0.7015864484485795, bend: -41.30343979716103, liftTip: 25.76710190061517, liftHead: 20.805329964457254, blade: 0.16578505843331126, tip: 0.5109554289840152, end: 0.4916957337358929, span: 95.97325876791137, side: 1 },
+  turn: -16.973311548867148,
+  turn0: 34.83594302154003,
+  grow: 1.1269074560037258,
+  rise: 0,
+  leaf: { head: 0.5872488981146203, bend: -56.23566976690514, liftTip: 34.3740548430892, liftHead: 19.68182118433167, blade: 0.16578505659239653, tip: 0.5109555255084729, end: 0.4916957231318486, span: 95.97325883795857, side: 1 },
 }
+/** Where the first half sits when the form is open: its meeting point moved, its axis tilted, a little enlarged. Shut, it sits at the middle, untilted. */
+const settled = { at: [-0.26040621039305006, -0.2124852296249861, 0.0], tilt: [-8.954222489685808, 15.596267689169785], size: 1.1140442629373815 }
 /**
  * The second half: the first half's own leaf, mirrored, running the other way round. Only the run of its series and where it
- * sits are its own, fitted so that its blades land on the reference's other wing (tips about 23 px off on the 1920-wide still).
+ * sits are its own, fitted so that its blades land on the reference's other wing (tips about 33 px off on the 1920-wide still).
  * Each of its petals is shown from the tip to just past the place where they all meet, which is held behind the first half.
- * The reference's blades on this side are wider than the first half's, so the two halves now cover 80% of its shape.
+ * The reference's blades on this side are wider than the first half's, so the two halves cover 81% of its shape.
  */
 const far: Half = {
   first: -4,
   last: 7,
-  turn: -17.704513829567915,
-  turn0: 39.928457720916825,
-  grow: 1.0399047580636283,
-  rise: -0.04069088710717354,
-  leaf: { ...near.leaf, shown: 0.5665409148899472 },
+  turn: -18.243460640646532,
+  turn0: 34.83594302154003,
+  grow: 1.0317562080503497,
+  rise: -0.04714461852939026,
+  leaf: { ...near.leaf, shown: 0.6978759018266191 },
 }
 /** Where the mirrored half sits when the form is open: turned about its own axis, enlarged, its pivot moved, its axis tilted. Shut, it lies in the first half's stack. */
-const mirror = { spin: 181.61838467467302, size: 1.9781534112123764, at: [-0.32799090559376665, -1.206448106708635, -1.1374084076753053], tilt: [-18.112420523209614, 23.171208800875934] }
+const mirror = { spin: 175.3015422262033, size: 1.8949751420303786, at: [-0.5511391230995617, -1.3187166915324164, -1.1582643142309823], tilt: [-23.979407241147488, 21.847380094614895] }
 /** The camera that matches the reference still (a 1920 × 1792 picture): where it stands, how it is rolled, its lens and where its centre falls on the picture. */
 const still = { wide: 1920, tall: 1792, around: 99.9298248473354, above: 55.60168951388847, away: 11.914145910200672, roll: 32.05525737691998, lens: 5719.121754916604, centre: [579.0678957842042, 1177.3113536210367] }
 const settings = {
@@ -291,8 +295,18 @@ function opened(stroke: Stroke, time: number): number {
  * far the gap before each petal has opened, from the petal's place in its half (0 the first … 1 the last), so that the
  * petals can fan out one after another.
  */
+/** The first half's placing when the form is `open`: from the middle, untilted, to where it sits when open. */
+function settling(open: number): THREE.Matrix4 {
+  const size = 1 + (settled.size - 1) * open
+  return new THREE.Matrix4()
+    .makeTranslation(settled.at[0] * open, settled.at[1] * open, settled.at[2] * open)
+    .multiply(new THREE.Matrix4().makeScale(size, size, size))
+    .multiply(new THREE.Matrix4().makeRotationX(THREE.MathUtils.degToRad(settled.tilt[0] * open)))
+    .multiply(new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(settled.tilt[1] * open)))
+}
 function shape(whole: number, openAt: (place: number) => number = () => whole, curl: number = whole): void {
   const placed = placing(whole)
+  const settledNow = settling(whole)
   // How far along its series each petal has come. The gaps between neighbours open one after another, and a petal's place is
   // the sum of the gaps before it: a gap can only open, so no petal ever passes its neighbour, whatever the timing.
   const reached = new Map<Half, number[]>()
@@ -311,7 +325,7 @@ function shape(whole: number, openAt: (place: number) => number = () => whole, c
     const mirrored = half === far
     const lift = half.rise * at + settings.stacked * (mirrored ? -(place + 1) : index) * (1 - open)
     const { left, right } = petal(half, at, whole, curl, lift)
-    if (mirrored) for (const point of [...left, ...right]) point.applyMatrix4(placed)
+    for (const point of [...left, ...right]) point.applyMatrix4(mirrored ? placed : settledNow)
     const sides = body.getAttribute('position') as THREE.BufferAttribute
     const edge = rim.getAttribute('position') as THREE.BufferAttribute
     left.forEach((point, i) => {
