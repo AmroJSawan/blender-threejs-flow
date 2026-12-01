@@ -213,7 +213,7 @@ window.addEventListener('resize', fit)
 fit()
 
 /** The petals: one sheet and one outline each, rebuilt whenever the opening changes. The far half is drawn first, under the near one. */
-const sheet = new THREE.MeshStandardMaterial({ color: settings.petal, roughness: 0.7, side: THREE.DoubleSide, transparent: true, opacity: 0.82, depthWrite: false })
+const sheet = new THREE.MeshStandardMaterial({ color: settings.petal, roughness: 0.7, side: THREE.DoubleSide, transparent: true, opacity: 1, depthWrite: false })
 const outline = new THREE.LineBasicMaterial({ color: settings.edge })
 const stations = 2 * settings.fine - 1
 const faces: number[] = []
@@ -227,11 +227,11 @@ const petals = [far, near].flatMap((half, layer) =>
     const rim = new THREE.BufferGeometry()
     rim.setAttribute('position', new THREE.BufferAttribute(new Float32Array(stations * 6), 3))
     const mesh = new THREE.Mesh(body, sheet)
-    // Within a half the larger petals lie further from the camera: draw them first. A half's outlines follow its sheets,
-    // so the far half's lie under the near half's petals.
+    // The petals are solid and are laid one over another in drawing order: the far half first, and within a half the
+    // larger petals first. Each petal's outline is drawn straight after its own sheet, so later petals cover it.
     mesh.renderOrder = layer * 100 + (half.last - index)
     const loop = new THREE.LineLoop(rim, outline)
-    loop.renderOrder = layer * 100 + 50
+    loop.renderOrder = mesh.renderOrder + 0.5
     scene.add(mesh, loop)
     return { half, index, place, body, rim }
   }),
