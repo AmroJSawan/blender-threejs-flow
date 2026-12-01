@@ -16,6 +16,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 /**
  * The leaf every petal of a half is made from. Its pointed side has length 1.
  * Its mid-line is an arc of the golden spiral (which grows by the golden ratio every quarter turn), its tight end at the round head.
+ * Its outline is one smooth swell from tip to head end, with no other turning points.
  */
 type Leaf = {
   /** The length of the round side, the bend between the two sides, and how far each side lifts off the flat (degrees). */
@@ -23,18 +24,13 @@ type Leaf = {
   bend: number
   liftTip: number
   liftHead: number
-  /** Half-widths at the blade's widest place, at the waist and at the head, and where along the blade the widest place is. */
+  /** The half-width at the fullest place, and how the outline closes at the tip and at the head end (0.5 is round; higher is more pointed). */
   blade: number
-  waist: number
-  headWide: number
-  at: number
-  /** How pointed the tip is (lower is rounder), and the share of the leaf's length over which it comes to that tip. */
-  sharp: number
-  tipOver: number
-  /** The angle the golden arc spans when the petal is fully open, the side it curves to, and how far along it the axis passes (0 tip … 1 head end). */
+  tip: number
+  end: number
+  /** The angle the golden arc spans when the petal is fully open, and the side it curves to. */
   span: number
   side: number
-  axisAt: number
 }
 /** One half of the form: which petals of its series it has, how the series runs, and its leaf. */
 type Half = {
@@ -56,35 +52,35 @@ type Half = {
 const near: Half = {
   first: 0,
   last: 7,
-  turn: -17.33530669837593,
-  turn0: 41.94267465022052,
-  grow: 1.1254778069668376,
-  rise: 0.14833091128902093,
-  leaf: { head: 0.7108647213075202, bend: -40.77023095849878, liftTip: 25.71160973666609, liftHead: 19.70895891384795, blade: 0.14229214863716308, waist: 0.09224317460637832, headWide: 0.09284811250428263, at: 0.7078156091812182, sharp: 0.6024155602453221, tipOver: 0.17680945867979664, span: 87.51098679091831, side: 1, axisAt: 0.621050964367447 },
+  turn: -17.101658719488455,
+  turn0: 39.928457720916825,
+  grow: 1.1270509820412484,
+  rise: 0.14202327505937706,
+  leaf: { head: 0.7015864484485795, bend: -41.30343979716103, liftTip: 25.76710190061517, liftHead: 20.805329964457254, blade: 0.16578505843331126, tip: 0.5109554289840152, end: 0.4916957337358929, span: 95.97325876791137, side: 1 },
 }
 /**
  * The second half: the mirror image of the same kind of leaf, running the other way round. Its leaf, step and growth are fitted
- * to the reference's other wing and lower petals: wider, round at both ends, with a short round side.
- * With both halves the model's filled shape overlaps the reference's by 94%.
+ * to the reference's other wing and lower petals: wider, round at both ends, with a short round side. The place where its
+ * petals meet is held behind the first half. With both halves the model's filled shape overlaps the reference's by 93%.
  */
 const far: Half = {
   first: -4,
   last: 7,
-  turn: -18.578355202510508,
-  turn0: 40.590097647246466,
-  grow: 0.9771207138696986,
-  rise: 0.007946653903572916,
-  leaf: { head: 0.13948352213430043, bend: -72.1935883764694, liftTip: 23.4782751610519, liftHead: 2.8802455116701644, blade: 0.1660595043070286, waist: 0.09173331922387457, headWide: 0.08404586013469695, at: 0.5701136415048871, sharp: 0.49971440598014283, tipOver: 0.1862648169599776, span: 140.12658800133977, side: 1, axisAt: 0.7126650594880477 },
+  turn: -18.98991182253565,
+  turn0: 39.928457720916825,
+  grow: 0.9976191931250725,
+  rise: 0.04141172912978806,
+  leaf: { head: 0.07320107229494094, bend: -37.757310144797934, liftTip: 21.405397951854155, liftHead: -5.05146278546822, blade: 0.2107326134581653, tip: 0.7952381768335888, end: 0.5544489331006727, span: 155.4282528892202, side: 1 },
 }
 /** Where the mirrored half sits when the form is open: turned about its own axis, enlarged, its pivot moved, its axis tilted. Shut, it lies in the first half's stack. */
-const mirror = { spin: 173.9797594974512, size: 2.0390814273813005, at: [-0.6314722110687117, -1.6721509015043745, -0.47779568618465756], tilt: [-37.50680710744155, 26.978541300484444] }
+const mirror = { spin: 169.6987640315805, size: 1.8472473929171307, at: [-0.608568915903901, -0.9744108703107855, -0.3911258056626147], tilt: [-15.176822902286723, 24.79106762424146] }
 /** The camera that matches the reference still (a 1920 × 1792 picture): where it stands, how it is rolled, its lens and where its centre falls on the picture. */
 const still = { wide: 1920, tall: 1792, around: 99.9298248473354, above: 55.60168951388847, away: 11.914145910200672, roll: 32.05525737691998, lens: 5719.121754916604, centre: [579.0678957842042, 1177.3113536210367] }
 const settings = {
   /** How much of the window the still's frame takes. */
   fills: 0.86,
   /** Stations along each petal. */
-  fine: 96,
+  fine: 33,
   /** The first-guess opening: the stack's size when shut, and one play's opening and holding times (s). */
   shut: 0.22,
   opens: 2.0,
@@ -92,24 +88,6 @@ const settings = {
   page: '#0e0f12',
   petal: '#cfe3ea',
   edge: '#ffffff',
-}
-
-/** A smooth curve through rising points that never overshoots them (monotone cubic). */
-function through(xs: number[], ys: number[]): (x: number) => number {
-  const n = xs.length
-  const slope = xs.slice(0, -1).map((x, i) => (ys[i + 1] - ys[i]) / (xs[i + 1] - x))
-  const tangent = ys.map((_, i) => {
-    if (i === 0) return slope[0]
-    if (i === n - 1) return slope[n - 2]
-    return slope[i - 1] * slope[i] <= 0 ? 0 : (2 * slope[i - 1] * slope[i]) / (slope[i - 1] + slope[i])
-  })
-  return (x: number): number => {
-    let i = 0
-    while (i < n - 2 && x > xs[i + 1]) i++
-    const h = xs[i + 1] - xs[i]
-    const t = Math.min(Math.max((x - xs[i]) / h, 0), 1)
-    return (2 * t ** 3 - 3 * t ** 2 + 1) * ys[i] + (t ** 3 - 2 * t ** 2 + t) * h * tangent[i] + (-2 * t ** 3 + 3 * t ** 2) * ys[i + 1] + (t ** 3 - t ** 2) * h * tangent[i + 1]
-  }
 }
 
 /** How fast the golden spiral's radius grows with its angle: by the golden ratio every quarter turn. */
@@ -156,24 +134,23 @@ function petal(half: Half, index: number, open: number, lift: number): { left: T
   const across = flat.clone().cross(chord).normalize()
   const span = THREE.MathUtils.degToRad(leaf.span * open)
   const mid: THREE.Vector3[] = []
-  for (let i = 0; i < stations; i++) {
-    const [x, y] = golden(i / (stations - 1), span)
+  // Stations crowd towards both ends, where the outline turns fastest, so few are needed.
+  const places = Array.from({ length: stations }, (_, i) => (1 - Math.cos((Math.PI * i) / (stations - 1))) / 2)
+  for (const t of places) {
+    const [x, y] = golden(t, span)
     mid.push(tip.clone().addScaledVector(chord, x).addScaledVector(across, y * leaf.side * chord.length()))
   }
-  // The half-width along it: widest in the blade, narrow where the axis passes, full again in the head.
-  const waist = leaf.axisAt
-  const fullest = waist + 0.6 * (1 - waist)
-  const width = through([0, leaf.at * waist, waist, fullest, 1], [leaf.blade * 0.75, leaf.blade, leaf.waist, leaf.headWide, leaf.headWide * 0.85])
-  const cap = 0.5 * (1 - fullest) + 0.02
+  // The half-width along it is one smooth swell, t^tip · (1 - t)^end, scaled so that its fullest place is `blade`.
+  const peak = leaf.tip / (leaf.tip + leaf.end)
+  const fullest = peak ** leaf.tip * (1 - peak) ** leaf.end
   const along = new THREE.Vector3(0, 0, lift)
   const left: THREE.Vector3[] = []
   const right: THREE.Vector3[] = []
   mid.forEach((point, i) => {
-    const t = i / (stations - 1)
-    const pointed = Math.sin((Math.PI / 2) * Math.min(t / leaf.tipOver, 1)) ** leaf.sharp
-    const round = t > 1 - cap ? Math.sqrt(Math.max(1 - ((t - (1 - cap)) / cap) ** 2, 0)) : 1
+    const t = places[i]
+    const wide = (leaf.blade * t ** leaf.tip * (1 - t) ** leaf.end) / fullest
     const tangent = mid[Math.min(i + 1, stations - 1)].clone().sub(mid[Math.max(i - 1, 0)]).normalize()
-    const side = flat.clone().cross(tangent).normalize().multiplyScalar(width(t) * pointed * round * size)
+    const side = flat.clone().cross(tangent).normalize().multiplyScalar(wide * size)
     left.push(point.clone().add(side).add(along))
     right.push(point.clone().sub(side).add(along))
   })
@@ -239,10 +216,11 @@ const petals = [far, near].flatMap((half, layer) =>
     const rim = new THREE.BufferGeometry()
     rim.setAttribute('position', new THREE.BufferAttribute(new Float32Array(stations * 6), 3))
     const mesh = new THREE.Mesh(body, sheet)
-    // Within a half the larger petals lie further from the camera: draw them first.
+    // Within a half the larger petals lie further from the camera: draw them first. A half's outlines follow its sheets,
+    // so the far half's lie under the near half's petals.
     mesh.renderOrder = layer * 100 + (half.last - index)
     const loop = new THREE.LineLoop(rim, outline)
-    loop.renderOrder = 1000
+    loop.renderOrder = layer * 100 + 50
     scene.add(mesh, loop)
     return { half, index, place, body, rim }
   }),
