@@ -116,13 +116,15 @@ function golden(t: number, span: number): [number, number] {
 }
 
 /**
- * The two edges of petal number `index` of a half, station by station, when the form is `open` (0 shut … 1 open), in the
- * half's own space. `curl` is how far the petal's own bend and curve have come (0 straight … 1 full); it may run a little
- * behind `open`, as a feather's bend follows the wing. `lift` is how far along the axis it sits.
+ * The two edges of one petal of a half, station by station, in the half's own space.
+ * `reached` is how far along the series the petal has come: 0 while shut, its own number once open (it sets the petal's
+ * turn and growth). `open` is how open the form is (it sets every petal's size, lift and face alike, so that neighbours
+ * stay alike and only the gaps between them differ), and `curl` how far the petals' own bend and curve have come, which
+ * may run a little behind `open` as a feather's bend follows the wing. `lift` is how far along the axis the petal sits.
  */
-function petal(half: Half, index: number, open: number, curl: number, lift: number): { left: THREE.Vector3[]; right: THREE.Vector3[] } {
-  const size = (settings.shut + (1 - settings.shut) * open) * half.grow ** (index * open)
-  const angle = THREE.MathUtils.degToRad(half.turn0 + half.turn * index * open)
+function petal(half: Half, reached: number, open: number, curl: number, lift: number): { left: THREE.Vector3[]; right: THREE.Vector3[] } {
+  const size = (settings.shut + (1 - settings.shut) * open) * half.grow ** reached
+  const angle = THREE.MathUtils.degToRad(half.turn0 + half.turn * reached)
   const leaf = half.leaf
   // The petal's own bend opens with the form. Shut, it is straight and flat, lying square to the axis; as it grows it
   // takes its bend, its curve and its lift off the flat, all together.
@@ -252,10 +254,6 @@ function placing(open: number): THREE.Matrix4 {
     .multiply(turned)
 }
 /**
- * Rebuilds every petal. `whole` is how open the form is; `open` and `curl` give each petal's own opening and curl from its
- * place in its half (0 the first petal … 1 the last), so that petals can follow one another.
- */
-/**
  * One wing stroke, as a model for the opening. A wing spreads at the turn from upstroke to downstroke and then sweeps down;
  * the sweep's angle runs as half a cosine wave, so its speed rises and falls like a sine, fastest in mid-stroke.
  * Measured: how often the bird beats, and the downstroke's share of a beat. Chosen here, not measured: the rest.
@@ -264,9 +262,9 @@ type Stroke = {
   /** Wingbeats a second, and the share of one beat that the downstroke takes. */
   beats: number
   down: number
-  /** How long the opening takes to pass from the first petal to the last, as feathers fan from the wrist outward (in beats). */
+  /** How long the opening takes to pass from the first gap between petals to the last, as feathers fan from the wrist outward (in beats). */
   spread: number
-  /** How far each petal's curl runs behind its opening, as a feather's bend follows the wing (in beats). */
+  /** How far the petals' curl runs behind the opening, as a feather's bend follows the wing (in beats). */
   follow: number
   /** How far a petal swings past open before it settles, and how fast that dies away (in beats). */
   over: number
@@ -288,16 +286,31 @@ function opened(stroke: Stroke, time: number): number {
   const after = time - sweep
   return 1 + stroke.over * Math.exp(-after / (stroke.settles * beat)) * Math.sin((2 * Math.PI * after) / beat)
 }
-function shape(whole: number, openAt: (place: number) => number = () => whole, curlAt: (place: number) => number = openAt): void {
+/**
+ * Rebuilds every petal. `whole` is how open the form is and `curl` how far the petals' own bend has come. `openAt` gives how
+ * far the gap before each petal has opened, from the petal's place in its half (0 the first … 1 the last), so that the
+ * petals can fan out one after another.
+ */
+function shape(whole: number, openAt: (place: number) => number = () => whole, curl: number = whole): void {
   const placed = placing(whole)
+  // How far along its series each petal has come. The gaps between neighbours open one after another, and a petal's place is
+  // the sum of the gaps before it: a gap can only open, so no petal ever passes its neighbour, whatever the timing.
+  const reached = new Map<Half, number[]>()
+  for (const half of [near, far]) {
+    const count = half.last - half.first
+    const places = [half.first * openAt(0)]
+    for (let place = 1; place <= count; place++) places.push(places[place - 1] + openAt(place / count))
+    reached.set(half, places)
+  }
   for (const { half, index, place, body, rim } of petals) {
     const along = place / (half.last - half.first)
     const open = openAt(along)
+    const at = reached.get(half)![place]
     // Shut, all the petals lie in one close stack, the mirrored half's under the first half's; each takes its own step
     // along the axis only as it opens.
     const mirrored = half === far
-    const lift = half.rise * index * open + settings.stacked * (mirrored ? -(place + 1) : index) * (1 - open)
-    const { left, right } = petal(half, index, open, curlAt(along), lift)
+    const lift = half.rise * at + settings.stacked * (mirrored ? -(place + 1) : index) * (1 - open)
+    const { left, right } = petal(half, at, whole, curl, lift)
     if (mirrored) for (const point of [...left, ...right]) point.applyMatrix4(placed)
     const sides = body.getAttribute('position') as THREE.BufferAttribute
     const edge = rim.getAttribute('position') as THREE.BufferAttribute
@@ -364,7 +377,7 @@ set(1)
 
 renderer.setAnimationLoop((now) => {
   if (playing) {
-    // Life-speed seconds into the stroke. Each petal starts a little after the one before it, and its curl follows its opening.
+    // Life-speed seconds into the stroke. The gap before each petal starts to open a little after the one before it, and the petals' curl follows the opening.
     const stroke = strokes[bird]
     const beat = 1 / stroke.beats
     // one stroke: the last petal's start, its sweep and curl, and a little over a beat for the swing to die away
@@ -374,11 +387,7 @@ renderer.setAnimationLoop((now) => {
     slider.value = String(whole)
     amount.value = `${Math.round(whole * 100)}%`
     bend.value = `${Math.round(near.leaf.span * Math.min(opened(stroke, time - (stroke.spread / 2 + stroke.follow) * beat), 1))}°`
-    shape(
-      whole,
-      (place) => opened(stroke, time - place * stroke.spread * beat),
-      (place) => opened(stroke, time - (place * stroke.spread + stroke.follow) * beat),
-    )
+    shape(whole, (place) => opened(stroke, time - place * stroke.spread * beat), opened(stroke, time - (stroke.spread / 2 + stroke.follow) * beat))
   }
   controls.update()
   renderer.render(scene, camera)
