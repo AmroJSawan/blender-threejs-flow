@@ -7,7 +7,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
  *
  * The rule and the leaf were measured from the open pose of the reference (blender-side study, kept out of the repository):
  * every petal is the same leaf (a wide blade ending in a pointed tip, a narrow waist where it passes the axis, a round head
- * on the far side), and each next petal is turned by one fixed angle about the axis, moved one fixed step along it and
+ * on the far side, its mid-line one arc of the golden spiral), and each next petal is turned by one fixed angle about the axis, moved one fixed step along it and
  * enlarged by one fixed ratio. The numbers below are that fit, unrounded.
  *
  * The opening is not measured yet. Here it is a first guess: the petals start as one small stack and take their turn and
@@ -28,9 +28,15 @@ const rule = {
   liftHead: 24.2894088329183,
   /** Half-widths at the blade's widest place, at the waist and at the head, and where along the blade the widest place is. */
   wide: { blade: 0.11277275230044731, waist: 0.054116708792519945, head: 0.08501464853662519, at: 0.563179898611515 },
-  /** How pointed the tip is (lower is rounder), and how far each side bows sideways. */
+  /** How pointed the tip is (lower is rounder). */
   sharp: 0.8022332154704351,
-  bow: { blade: -0.14557292544164283, head: 0.061672595216037185 },
+  /**
+   * The petal's mid-line is an arc of the golden spiral (which grows by the golden ratio every quarter turn): the angle the
+   * arc spans when the petal is fully open, the side it curves to, how far along it the axis passes (0 tip … 1 head end), and
+   * the share of its length over which the tip comes to its point. Of all golden arcs, this one lies closest to the measured
+   * mid-line: within 1.5% of the petal's length.
+   */
+  curve: { span: 123, side: 1, axisAt: 0.606, tipOver: 0.16 },
 }
 /** The camera that matches the reference still (a 1920 × 1792 picture): where it stands, how it is rolled, its lens and where its centre falls on the picture. */
 const still = { wide: 1920, tall: 1792, around: 99.9298248473354, above: 55.60168951388847, away: 11.914145910200672, roll: 32.05525737691998, lens: 5719.121754916604, centre: [579.0678957842042, 1177.3113536210367] }
@@ -38,7 +44,7 @@ const settings = {
   /** How much of the window the still's frame takes. */
   fills: 0.86,
   /** Stations along each petal. */
-  fine: 72,
+  fine: 96,
   /** The first-guess opening: the stack's size when shut, and one play's opening and holding times (s). */
   shut: 0.22,
   opens: 2.0,
@@ -66,12 +72,31 @@ function through(xs: number[], ys: number[]): (x: number) => number {
   }
 }
 
+/** How fast the golden spiral's radius grows with its angle: by the golden ratio every quarter turn. */
+const GOLDEN = Math.log((1 + Math.sqrt(5)) / 2) / (Math.PI / 2)
+/**
+ * A point on a golden-spiral arc that spans `span` radians, with the arc laid so that it runs from (0, 0) to (1, 0) and
+ * its tight end is at (1, 0). `t` is how far along the arc's length the point is (0 … 1).
+ */
+function golden(t: number, span: number): [number, number] {
+  if (span < 1e-5) return [t, 0]
+  const reach = Math.exp(GOLDEN * span)
+  const angle = Math.log(1 + (1 - t) * (reach - 1)) / GOLDEN
+  const radius = Math.exp(GOLDEN * angle)
+  // The spiral's own points for the arc's two ends, then the turn-and-scale that lays them on (0, 0) and (1, 0).
+  const from = [reach * Math.cos(span), reach * Math.sin(span)]
+  const to = [1 - from[0], -from[1]]
+  const point = [radius * Math.cos(angle) - from[0], radius * Math.sin(angle) - from[1]]
+  const size = to[0] ** 2 + to[1] ** 2
+  return [(point[0] * to[0] + point[1] * to[1]) / size, (point[1] * to[0] - point[0] * to[1]) / size]
+}
+
 /** The two edges of petal number `index`, station by station, when the form is `open` (0 shut … 1 open). */
 function petal(index: number, open: number): { left: THREE.Vector3[]; right: THREE.Vector3[] } {
   const size = (settings.shut + (1 - settings.shut) * open) * rule.grow ** (index * open)
   const angle = THREE.MathUtils.degToRad(rule.turn0 + rule.turn * index * open)
   // The petal's own bend opens with the form. Shut, it is straight and flat, lying square to the axis; as it grows it
-  // takes its bend, its bow and its lift off the flat, all together.
+  // takes its bend, its curve and its lift off the flat, all together.
   const back = angle + Math.PI - THREE.MathUtils.degToRad(rule.bend * open)
   const tip = new THREE.Vector3(Math.cos(angle), Math.sin(angle), Math.tan(THREE.MathUtils.degToRad(rule.liftTip * open))).multiplyScalar(size)
   const end = new THREE.Vector3(Math.cos(back), Math.sin(back), Math.tan(THREE.MathUtils.degToRad(rule.liftHead * open))).multiplyScalar(size * rule.head)
@@ -81,44 +106,30 @@ function petal(index: number, open: number): { left: THREE.Vector3[]; right: THR
   const fullTip = new THREE.Vector3(Math.cos(angle), Math.sin(angle), Math.tan(THREE.MathUtils.degToRad(rule.liftTip)))
   const fullEnd = new THREE.Vector3(Math.cos(fullBack), Math.sin(fullBack), Math.tan(THREE.MathUtils.degToRad(rule.liftHead)))
   const flat = new THREE.Vector3(0, 0, 1).lerp(fullTip.cross(fullEnd).normalize(), open).normalize()
-  const sideOfBlade = flat.clone().cross(tip.clone().normalize())
-  const sideOfHead = flat.clone().cross(end.clone().normalize())
-  // The mid-line: from the tip to the axis, then on to the head's end, each side bowing a little.
-  const half = settings.fine
+  // The mid-line: one arc of the golden spiral from the tip to the head's end, its tight end at the head. Shut, the arc
+  // has no span and is a straight line; open, it spans its full angle. Stations are evenly spaced along it.
+  const chord = end.clone().sub(tip)
+  const across = flat.clone().cross(chord).normalize()
+  const span = THREE.MathUtils.degToRad(rule.curve.span * open)
+  const stations = 2 * settings.fine - 1
   const mid: THREE.Vector3[] = []
-  for (let i = 0; i < half; i++) {
-    const u = i / (half - 1)
-    mid.push(tip.clone().multiplyScalar(1 - u).addScaledVector(sideOfBlade, rule.bow.blade * open * size * Math.sin(Math.PI * u)))
+  for (let i = 0; i < stations; i++) {
+    const [x, y] = golden(i / (stations - 1), span)
+    mid.push(tip.clone().addScaledVector(chord, x).addScaledVector(across, y * rule.curve.side * chord.length()))
   }
-  for (let i = 1; i < half; i++) {
-    const u = i / (half - 1)
-    mid.push(end.clone().multiplyScalar(u).addScaledVector(sideOfHead, rule.bow.head * open * size * rule.head * Math.sin(Math.PI * u)))
-  }
-  // Round off the corner where the two sides meet at the axis.
-  const reach = 7
-  const eased = mid.map((point, i) => {
-    const weight = Math.min(Math.max(1 - Math.abs(i - (half - 1)) / 22, 0), 1)
-    if (weight === 0) return point
-    const mean = new THREE.Vector3()
-    for (let j = i - reach; j <= i + reach; j++) mean.add(mid[Math.min(Math.max(j, 0), mid.length - 1)])
-    return point.clone().lerp(mean.divideScalar(2 * reach + 1), weight)
-  })
-  // How far along each station is (0 tip … 1 head end), and the half-width there.
-  const along = [0]
-  for (let i = 1; i < eased.length; i++) along.push(along[i - 1] + eased[i].distanceTo(eased[i - 1]))
-  const whole = along[along.length - 1]
-  const waist = along[half - 1] / whole
+  // The half-width along it: widest in the blade, narrow where the axis passes, full again in the head.
+  const waist = rule.curve.axisAt
   const fullest = waist + 0.6 * (1 - waist)
   const width = through([0, rule.wide.at * waist, waist, fullest, 1], [rule.wide.blade * 0.75, rule.wide.blade, rule.wide.waist, rule.wide.head, rule.wide.head * 0.85])
   const cap = 0.5 * (1 - fullest) + 0.02
   const lift = new THREE.Vector3(0, 0, rule.rise * index)
   const left: THREE.Vector3[] = []
   const right: THREE.Vector3[] = []
-  eased.forEach((point, i) => {
-    const t = along[i] / whole
-    const pointed = Math.min(t / 0.1, 1) ** rule.sharp
+  mid.forEach((point, i) => {
+    const t = i / (stations - 1)
+    const pointed = Math.sin((Math.PI / 2) * Math.min(t / rule.curve.tipOver, 1)) ** rule.sharp
     const round = t > 1 - cap ? Math.sqrt(Math.max(1 - ((t - (1 - cap)) / cap) ** 2, 0)) : 1
-    const tangent = eased[Math.min(i + 1, eased.length - 1)].clone().sub(eased[Math.max(i - 1, 0)]).normalize()
+    const tangent = mid[Math.min(i + 1, stations - 1)].clone().sub(mid[Math.max(i - 1, 0)]).normalize()
     const side = flat.clone().cross(tangent).normalize().multiplyScalar(width(t) * pointed * round * size)
     left.push(point.clone().add(side).add(lift))
     right.push(point.clone().sub(side).add(lift))
@@ -219,7 +230,7 @@ let began = 0
 function set(open: number): void {
   slider.value = String(open)
   amount.value = `${Math.round(open * 100)}%`
-  bend.value = `${Math.round(Math.abs(rule.bend) * open)}°`
+  bend.value = `${Math.round(rule.curve.span * open)}°`
   shape(open)
 }
 slider.addEventListener('input', () => {
