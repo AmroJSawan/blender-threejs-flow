@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Feather study · the first eight petals</title>
+  </head>
+  <body class="feather-page">
+    <canvas id="view"></canvas>
+    <img id="reference" alt="" hidden />
+    <header>
+      <div>
+        <a href="./">← Lab</a>
+        <h1>Feather study · first half</h1>
+        <p>Eight petals from one rule: the same leaf, each turned 17° and grown 13% from the last. Shapes only. The opening is a first guess, not yet measured.</p>
+      </div>
+      <div class="switches">
+        <button id="play" type="button" aria-pressed="false">Play</button>
+        <button id="match" type="button">Reference view</button>
+        <button id="lines" type="button" aria-pressed="false" hidden>Reference lines</button>
+      </div>
+    </header>
+    <footer>
+      <label for="open">Open</label>
+      <input id="open" type="range" min="0" max="1" step="0.001" value="1" />
+      <output id="amount" for="open">100%</output>
+    </footer>
+    <script type="module" src="/src/feather/main.ts"></script>
+  </body>
+</html>
