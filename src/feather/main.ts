@@ -86,6 +86,8 @@ const settings = {
   fine: 33,
   /** The first-guess opening: the stack's size when shut, and one play's opening and holding times (s). */
   shut: 0.22,
+  /** Shut, the petals are stacked this far apart along the axis (the open form's steps are in each half's `rise`). */
+  stacked: 0.004,
   /** Play shows the stroke this many times slower than life, then holds the open form (s) before the next. */
   slower: 6,
   holds: 1.6,
@@ -140,7 +142,8 @@ function petal(half: Half, index: number, open: number, curl: number, lift: numb
   const span = THREE.MathUtils.degToRad(leaf.span * curl)
   const mid: THREE.Vector3[] = []
   // Stations crowd towards both ends, where the outline turns fastest, so few are needed.
-  const shown = leaf.shown ?? 1
+  // A leaf that is cut short when open is whole when shut, so that every petal in the stack is the same.
+  const shown = 1 - (1 - (leaf.shown ?? 1)) * Math.min(open, 1)
   const places = Array.from({ length: stations }, (_, i) => (shown * (1 - Math.cos((Math.PI * i) / (stations - 1)))) / 2)
   for (const t of places) {
     const [x, y] = golden(t, span)
@@ -290,9 +293,10 @@ function shape(whole: number, openAt: (place: number) => number = () => whole, c
   for (const { half, index, place, body, rim } of petals) {
     const along = place / (half.last - half.first)
     const open = openAt(along)
-    // The first half's petals step along the axis; shut, the mirrored half's lie on under them in the same stack.
+    // Shut, all the petals lie in one close stack, the mirrored half's under the first half's; each takes its own step
+    // along the axis only as it opens.
     const mirrored = half === far
-    const lift = mirrored ? half.rise * index * open - near.rise * (place + 1) * (1 - open) : half.rise * index
+    const lift = half.rise * index * open + settings.stacked * (mirrored ? -(place + 1) : index) * (1 - open)
     const { left, right } = petal(half, index, open, curlAt(along), lift)
     if (mirrored) for (const point of [...left, ...right]) point.applyMatrix4(placed)
     const sides = body.getAttribute('position') as THREE.BufferAttribute
