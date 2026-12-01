@@ -11,7 +11,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
  * enlarged by one fixed ratio. The numbers below are that fit, unrounded.
  *
  * The opening is not measured yet. Here it is a first guess: the petals start as one small stack and take their turn and
- * their growth together.
+ * their growth together, and each petal's own bend grows with them, from straight to its full bend.
  */
 const rule = {
   count: 8,
@@ -70,7 +70,8 @@ function through(xs: number[], ys: number[]): (x: number) => number {
 function petal(index: number, open: number): { left: THREE.Vector3[]; right: THREE.Vector3[] } {
   const size = (settings.shut + (1 - settings.shut) * open) * rule.grow ** (index * open)
   const angle = THREE.MathUtils.degToRad(rule.turn0 + rule.turn * index * open)
-  const back = angle + Math.PI - THREE.MathUtils.degToRad(rule.bend)
+  // The petal's own bend opens with the form: straight when shut, its full bend (and bow) when open.
+  const back = angle + Math.PI - THREE.MathUtils.degToRad(rule.bend * open)
   const tip = new THREE.Vector3(Math.cos(angle), Math.sin(angle), Math.tan(THREE.MathUtils.degToRad(rule.liftTip))).multiplyScalar(size)
   const end = new THREE.Vector3(Math.cos(back), Math.sin(back), Math.tan(THREE.MathUtils.degToRad(rule.liftHead))).multiplyScalar(size * rule.head)
   const flat = tip.clone().cross(end).normalize()
@@ -81,11 +82,11 @@ function petal(index: number, open: number): { left: THREE.Vector3[]; right: THR
   const mid: THREE.Vector3[] = []
   for (let i = 0; i < half; i++) {
     const u = i / (half - 1)
-    mid.push(tip.clone().multiplyScalar(1 - u).addScaledVector(sideOfBlade, rule.bow.blade * size * Math.sin(Math.PI * u)))
+    mid.push(tip.clone().multiplyScalar(1 - u).addScaledVector(sideOfBlade, rule.bow.blade * open * size * Math.sin(Math.PI * u)))
   }
   for (let i = 1; i < half; i++) {
     const u = i / (half - 1)
-    mid.push(end.clone().multiplyScalar(u).addScaledVector(sideOfHead, rule.bow.head * size * rule.head * Math.sin(Math.PI * u)))
+    mid.push(end.clone().multiplyScalar(u).addScaledVector(sideOfHead, rule.bow.head * open * size * rule.head * Math.sin(Math.PI * u)))
   }
   // Round off the corner where the two sides meet at the axis.
   const reach = 7
@@ -204,6 +205,7 @@ function shape(open: number): void {
 
 const slider = document.querySelector<HTMLInputElement>('#open')!
 const amount = document.querySelector<HTMLOutputElement>('#amount')!
+const bend = document.querySelector<HTMLOutputElement>('#bend')!
 const play = document.querySelector<HTMLButtonElement>('#play')!
 const lines = document.querySelector<HTMLButtonElement>('#lines')!
 let playing = false
@@ -211,6 +213,7 @@ let began = 0
 function set(open: number): void {
   slider.value = String(open)
   amount.value = `${Math.round(open * 100)}%`
+  bend.value = `${Math.round(Math.abs(rule.bend) * open)}°`
   shape(open)
 }
 slider.addEventListener('input', () => {

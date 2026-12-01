@@ -12,7 +12,7 @@
       <div>
         <a href="./">← Lab</a>
         <h1>Feather study · first half</h1>
-        <p>Eight petals from one rule: the same leaf, each turned 17° and grown 13% from the last. Shapes only. The opening is a first guess, not yet measured.</p>
+        <p>Eight petals from one rule: the same leaf, each turned 17° and grown 13% from the last. Each petal's own bend grows as the form opens. Shapes only. The opening is a first guess, not yet measured.</p>
       </div>
       <div class="switches">
         <button id="play" type="button" aria-pressed="false">Play</button>
@@ -24,6 +24,8 @@
       <label for="open">Open</label>
       <input id="open" type="range" min="0" max="1" step="0.001" value="1" />
       <output id="amount" for="open">100%</output>
+      <span>Petal bend</span>
+      <output id="bend" for="open">41°</output>
     </footer>
     <script type="module" src="/src/feather/main.ts"></script>
   </body>
