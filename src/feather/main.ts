@@ -86,8 +86,9 @@ const settings = {
   fine: 33,
   /** The first-guess opening: the stack's size when shut, and one play's opening and holding times (s). */
   shut: 0.22,
-  opens: 2.0,
-  holds: 1.4,
+  /** Play shows the stroke this many times slower than life, then holds the open form (s) before the next. */
+  slower: 6,
+  holds: 1.6,
   page: '#0e0f12',
   petal: '#cfe3ea',
   edge: '#ffffff',
@@ -114,15 +115,16 @@ function golden(t: number, span: number): [number, number] {
 
 /**
  * The two edges of petal number `index` of a half, station by station, when the form is `open` (0 shut … 1 open), in the
- * half's own space. `lift` is how far along the axis it sits.
+ * half's own space. `curl` is how far the petal's own bend and curve have come (0 straight … 1 full); it may run a little
+ * behind `open`, as a feather's bend follows the wing. `lift` is how far along the axis it sits.
  */
-function petal(half: Half, index: number, open: number, lift: number): { left: THREE.Vector3[]; right: THREE.Vector3[] } {
+function petal(half: Half, index: number, open: number, curl: number, lift: number): { left: THREE.Vector3[]; right: THREE.Vector3[] } {
   const size = (settings.shut + (1 - settings.shut) * open) * half.grow ** (index * open)
   const angle = THREE.MathUtils.degToRad(half.turn0 + half.turn * index * open)
   const leaf = half.leaf
   // The petal's own bend opens with the form. Shut, it is straight and flat, lying square to the axis; as it grows it
   // takes its bend, its curve and its lift off the flat, all together.
-  const back = angle + Math.PI - THREE.MathUtils.degToRad(leaf.bend * open)
+  const back = angle + Math.PI - THREE.MathUtils.degToRad(leaf.bend * curl)
   const tip = new THREE.Vector3(Math.cos(angle), Math.sin(angle), Math.tan(THREE.MathUtils.degToRad(leaf.liftTip * open))).multiplyScalar(size)
   const end = new THREE.Vector3(Math.cos(back), Math.sin(back), Math.tan(THREE.MathUtils.degToRad(leaf.liftHead * open))).multiplyScalar(size * leaf.head)
   // The petal's face: square to the axis when shut, turning steadily to the face it has when fully open (the plane of its
@@ -135,7 +137,7 @@ function petal(half: Half, index: number, open: number, lift: number): { left: T
   // has no span and is a straight line; open, it spans its full angle. Stations are evenly spaced along it.
   const chord = end.clone().sub(tip)
   const across = flat.clone().cross(chord).normalize()
-  const span = THREE.MathUtils.degToRad(leaf.span * open)
+  const span = THREE.MathUtils.degToRad(leaf.span * curl)
   const mid: THREE.Vector3[] = []
   // Stations crowd towards both ends, where the outline turns fastest, so few are needed.
   const shown = leaf.shown ?? 1
@@ -246,13 +248,52 @@ function placing(open: number): THREE.Matrix4 {
     .multiply(new THREE.Matrix4().makeScale(size, size, size))
     .multiply(turned)
 }
-function shape(open: number): void {
-  const placed = placing(open)
+/**
+ * Rebuilds every petal. `whole` is how open the form is; `open` and `curl` give each petal's own opening and curl from its
+ * place in its half (0 the first petal … 1 the last), so that petals can follow one another.
+ */
+/**
+ * One wing stroke, as a model for the opening. A wing spreads at the turn from upstroke to downstroke and then sweeps down;
+ * the sweep's angle runs as half a cosine wave, so its speed rises and falls like a sine, fastest in mid-stroke.
+ * Measured: how often the bird beats, and the downstroke's share of a beat. Chosen here, not measured: the rest.
+ */
+type Stroke = {
+  /** Wingbeats a second, and the share of one beat that the downstroke takes. */
+  beats: number
+  down: number
+  /** How long the opening takes to pass from the first petal to the last, as feathers fan from the wrist outward (in beats). */
+  spread: number
+  /** How far each petal's curl runs behind its opening, as a feather's bend follows the wing (in beats). */
+  follow: number
+  /** How far a petal swings past open before it settles, and how fast that dies away (in beats). */
+  over: number
+  settles: number
+}
+const strokes: Record<'eagle' | 'owl', Stroke> = {
+  // Eagles in free flight flap at about 2.2 to 2.8 beats a second (from body-worn accelerometers). Stiff, heavy stroke: a clear swing past open.
+  eagle: { beats: 2.5, down: 0.53, spread: 0.45, follow: 0.12, over: 0.07, settles: 0.9 },
+  // A small owl (a boobook, in a wind tunnel) beats about 6 times a second. Soft, flexible feathers: more lag from petal to petal, hardly any swing.
+  owl: { beats: 6, down: 0.53, spread: 0.7, follow: 0.25, over: 0.025, settles: 0.5 },
+}
+let bird: keyof typeof strokes = 'eagle'
+/** How open a petal is `time` seconds (life speed) after its own stroke began: the sweep, then a small swing past open that dies away. */
+function opened(stroke: Stroke, time: number): number {
+  if (time <= 0) return 0
+  const beat = 1 / stroke.beats
+  const sweep = stroke.down * beat
+  if (time < sweep) return (1 - Math.cos((Math.PI * time) / sweep)) / 2
+  const after = time - sweep
+  return 1 + stroke.over * Math.exp(-after / (stroke.settles * beat)) * Math.sin((2 * Math.PI * after) / beat)
+}
+function shape(whole: number, openAt: (place: number) => number = () => whole, curlAt: (place: number) => number = openAt): void {
+  const placed = placing(whole)
   for (const { half, index, place, body, rim } of petals) {
+    const along = place / (half.last - half.first)
+    const open = openAt(along)
     // The first half's petals step along the axis; shut, the mirrored half's lie on under them in the same stack.
     const mirrored = half === far
     const lift = mirrored ? half.rise * index * open - near.rise * (place + 1) * (1 - open) : half.rise * index
-    const { left, right } = petal(half, index, open, lift)
+    const { left, right } = petal(half, index, open, curlAt(along), lift)
     if (mirrored) for (const point of [...left, ...right]) point.applyMatrix4(placed)
     const sides = body.getAttribute('position') as THREE.BufferAttribute
     const edge = rim.getAttribute('position') as THREE.BufferAttribute
@@ -293,6 +334,15 @@ play.addEventListener('click', () => {
   began = performance.now()
   play.setAttribute('aria-pressed', String(playing))
 })
+for (const name of ['eagle', 'owl'] as const) {
+  document.querySelector<HTMLButtonElement>(`#${name}`)!.addEventListener('click', () => {
+    bird = name
+    for (const other of ['eagle', 'owl']) document.querySelector(`#${other}`)!.setAttribute('aria-pressed', String(other === name))
+    playing = true
+    began = performance.now()
+    play.setAttribute('aria-pressed', 'true')
+  })
+}
 document.querySelector<HTMLButtonElement>('#match')!.addEventListener('click', () => {
   controls.reset()
   stand()
@@ -310,9 +360,21 @@ set(1)
 
 renderer.setAnimationLoop((now) => {
   if (playing) {
-    const time = ((now - began) / 1000) % (settings.opens + settings.holds)
-    const part = Math.min(time / settings.opens, 1)
-    set(1 - (1 - part) ** 3)
+    // Life-speed seconds into the stroke. Each petal starts a little after the one before it, and its curl follows its opening.
+    const stroke = strokes[bird]
+    const beat = 1 / stroke.beats
+    // one stroke: the last petal's start, its sweep and curl, and a little over a beat for the swing to die away
+    const length = (stroke.spread + stroke.follow + stroke.down + 1.2) * beat
+    const time = (((now - began) / 1000) % (length * settings.slower + settings.holds)) / settings.slower
+    const whole = Math.min(opened(stroke, time - (stroke.spread * beat) / 2), 1)
+    slider.value = String(whole)
+    amount.value = `${Math.round(whole * 100)}%`
+    bend.value = `${Math.round(near.leaf.span * Math.min(opened(stroke, time - (stroke.spread / 2 + stroke.follow) * beat), 1))}°`
+    shape(
+      whole,
+      (place) => opened(stroke, time - place * stroke.spread * beat),
+      (place) => opened(stroke, time - (place * stroke.spread + stroke.follow) * beat),
+    )
   }
   controls.update()
   renderer.render(scene, camera)
