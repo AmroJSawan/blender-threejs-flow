@@ -54,11 +54,11 @@ type Half = {
    * and it does not swing past its place.
    */
   fans?: boolean
-  /** If given, each petal's own departure from the series: degrees added to its turn, and what its width and its curve are multiplied by. */
-  own?: (index: number) => { turn: number; wide: number; curve: number }
+  /** If given, a petal starts at this share of its length and grows to all of it as its own gap in the fan opens. */
+  starts?: number
 }
-/** One petal's own particulars, where they are not the series': the way it points (degrees), and what its length, width and curve are multiplied by. */
-type Own = { angle: number; long: number; wide: number; curve: number }
+/** One petal's own particulars at a moment, where they are not the series': the way it points (degrees), and what its length is multiplied by. */
+type Own = { angle: number; long: number }
 /**
  * The first half. Its numbers are fitted to the reference's open pose: to the eight petals marked on it, to its outer
  * outline, and to its edge lines where this half is in clear view (blender-side study, kept out of the repository).
@@ -174,7 +174,7 @@ function petal(half: Half, reached: number, open: number, curl: number, lift: nu
   // has no span and is a straight line; open, it spans its full angle. Stations are evenly spaced along it.
   const chord = end.clone().sub(tip)
   const across = flat.clone().cross(chord).normalize()
-  const span = THREE.MathUtils.degToRad(leaf.span * curl * (own?.curve ?? 1))
+  const span = THREE.MathUtils.degToRad(leaf.span * curl)
   const mid: THREE.Vector3[] = []
   // Stations crowd towards both ends, where the outline turns fastest, so few are needed.
   // A leaf that is cut short when open is whole when shut, so that every petal in the stack is the same.
@@ -194,7 +194,7 @@ function petal(half: Half, reached: number, open: number, curl: number, lift: nu
   mid.forEach((point, i) => {
     const t = places[i]
     const closed = shown < 1 && t > shown - closing ? Math.sqrt(Math.max(1 - ((t - (shown - closing)) / closing) ** 2, 0)) : 1
-    const wide = ((leaf.blade * t ** leaf.tip * (1 - t) ** leaf.end) / fullest) * closed * (own?.wide ?? 1)
+    const wide = ((leaf.blade * t ** leaf.tip * (1 - t) ** leaf.end) / fullest) * closed
     const tangent = mid[Math.min(i + 1, stations - 1)].clone().sub(mid[Math.max(i - 1, 0)]).normalize()
     const side = flat.clone().cross(tangent).normalize().multiplyScalar(wide * size)
     left.push(point.clone().add(side).add(along))
@@ -266,46 +266,41 @@ fit()
 
 /**
  * The second form, V2: one wing of the same leaf, and its exact mirror image beside it, standing face on to the eye.
- * The tips of its petals end on a boundary that is not drawn and has the outline of a shield: flat across the top, straight
- * down both sides for a way, then curving in to a point at the foot. Each petal is as long as it takes for its tip, as the
+ * The tips of its petals end on a boundary that is not drawn and has the outline of a shield: nearly flat across the top,
+ * round at the shoulders, then curving in to a point at the foot. Each petal is as long as it takes for its tip, as the
  * eye sees it, to touch that boundary in the direction the petal points; so the tips trace the shield, and go on touching
- * it as the wing fans open.
+ * it as the wing fans open. The shoulders are round so that the lengths change smoothly from one petal to the next.
  */
 const shield = {
-  /** Half its width; the heights of its top, of the place where its sides start to curve in, and of its foot; and how full that curve is. */
+  /** Half its width; the heights of its top, of its widest place, and of its foot; and how full its curves are below that place and above it. */
   wide: 1.5,
   top: 1.55,
   straight: 0.5,
   foot: -1.6,
   full: 2.2,
+  square: 3.5,
 }
 /** Whether a place in the shield's own flat (across, up from its middle) lies inside it. */
 function inside(across: number, up: number): boolean {
   if (up > shield.top || up < shield.foot) return false
-  const down = Math.max(shield.straight - up, 0) / (shield.straight - shield.foot)
+  // Above its widest place the outline is a squared-off arch: flat on top, round at the shoulders.
+  if (up > shield.straight) return Math.abs(across) <= shield.wide * (1 - ((up - shield.straight) / (shield.top - shield.straight)) ** shield.square) ** (1 / shield.square)
+  const down = (shield.straight - up) / (shield.straight - shield.foot)
   return Math.abs(across) <= shield.wide * (1 - down ** shield.full)
 }
 /**
  * The wing. Its petals fan about one centre on the shield's middle line (`centre`, up from the shield's middle), the first
- * pointing up beside the middle line, the longest of them, and each next turned downward from the last; the upper ones lie
- * over the lower ones. So the fan opens from that top petal, downward. The mirror image fans
- * about the same centre, so every petal of both wings has its inner tip there and turns about that one point.
+ * pointing up beside the middle line and each next turned downward from the last by one fixed step; the upper ones lie
+ * over the lower ones. So the fan opens from that top petal, downward. The mirror image fans about the same centre, so
+ * every petal of both wings has its inner tip there and turns about that one point.
+ * Like the first form, the wing is one leaf under one rule: every petal is the same leaf with the same curve, and they
+ * differ only in the way they point and in their length, which the shield sets. Neighbours overlap, so the wing reads
+ * as one surface.
  * Its petals stand `apart` in depth, in clean order (see `ordered`).
  * Near the centre the petals of one wing would reach across the middle line into the other; each wing is drawn only on its
  * own side of that line (and a hair, `lap`, beyond it, so that no gap shows), which joins the two as one mirrored body.
- *
- * The wing is kept spare and a little irregular, as a drawn sign is and a counted row is not. It has few petals, each a
- * plain paddle: a point at the centre, fullest towards the outer end, and round there. No two are quite alike: each has
- * its own small departure in turn (`loose.turn`, as a share of the step between petals), in width and in curve, drawn by
- * lot once from `lot` and the same every time. Higher petals are a little wider than lower ones (`widens`, each on the one below).
- * A petal starts at `starts` of its length and grows to all of it as its own gap in the fan opens.
  */
-const wing = { centre: -0.32, apart: 0.034, lap: 0.004, loose: { turn: 0.22, wide: 0.22, curve: 0.35 }, lot: 11, widens: 1.035, curve: 0.55, starts: 0.3 }
-/** A number from 0 to 1 that depends only on what it is asked for: the same lot always draws the same number. */
-function drawn(index: number, of: number): number {
-  const mixed = Math.sin(index * 127.1 + of * 311.7 + wing.lot * 74.7) * 43758.5453
-  return mixed - Math.floor(mixed)
-}
+const wing = { centre: -0.32, apart: 0.034, lap: 0.004 }
 /**
  * The shield's own flat: across, up, and towards the eye. Its middle is where the middle of the window looks, and it faces
  * the eye square on from there, upright in the picture. The eye is then straight in front of the shield's middle line, so
@@ -324,24 +319,16 @@ function upright(): { flat: THREE.Matrix4; away: number; side: THREE.Vector3; he
 const facing = upright()
 const feathered: Half = {
   first: 0,
-  last: 8,
-  turn: 20.625,
+  last: 11,
+  turn: 15,
   turn0: 97,
   grow: 1,
   rise: 0,
-  // The first half's leaf made plainer: its round side is left out, so its inner end is a tip on the axis; it is
-  // narrower, fullest towards its outer end, and round there.
-  leaf: { ...near.leaf, head: 0.001, blade: 0.115, tip: 0.45, end: 0.9 },
+  // The first half's leaf, but ending at the centre: its round side is left out, so its inner end is a tip on the axis;
+  // and it is fullest nearer that end, as a feather is.
+  leaf: { ...near.leaf, head: 0.001, end: 0.2 },
   fans: true,
-  own: (index) => {
-    // The lots are drawn by how high the petal stands, counted from the lowest.
-    const up = 8 - index
-    return {
-      turn: (drawn(up, 1) - 0.5) * 2 * wing.loose.turn * 20.625,
-      wide: wing.widens ** up * (1 + (drawn(up, 2) - 0.5) * 2 * wing.loose.wide),
-      curve: wing.curve * (1 + (drawn(up, 3) - 0.5) * 2 * wing.loose.curve),
-    }
-  },
+  starts: 0.3,
   reach: (angle) => {
     // The petal's tip stands off the flat, towards the eye, so it is seen a little further out than it is: the length
     // is found by trying, until the tip as seen just touches the boundary.
@@ -391,7 +378,7 @@ const petals = parts.flatMap((part, layer) => {
   // A part that keeps to one side of a plane has its own copies of the three looks, cut off at that plane.
   const kept = <Look extends THREE.Material>(look: Look): Look => (part.keeps ? Object.assign(look.clone(), { clippingPlanes: [part.keeps] }) : look)
   const looks = { shaded: kept(sheet), plain: kept(flat), edge: kept(outline) }
-  const turned = (index: number): number => THREE.MathUtils.degToRad(half.turn0 + half.turn * index + (half.own?.(index).turn ?? 0))
+  const turned = (index: number): number => THREE.MathUtils.degToRad(half.turn0 + half.turn * index)
   const long = (index: number): number => (half.reach ? half.reach(turned(index)) : half.grow ** index)
   return Array.from({ length: half.last - half.first + 1 }, (_, place) => {
     const index = half.first + place
@@ -488,13 +475,12 @@ function shape(whole: number, openAt: (place: number) => number = () => whole, c
       // along the axis only as it opens.
       const lift = half.rise * at + settings.stacked * (part.under ? -(place + 1) : index) * (1 - open)
       let own: Own | undefined
-      if (half.own) {
+      if (half.starts !== undefined) {
         // The petal turns from the first one's direction to its own, as far as its place in the fan has opened, and
         // grows from a start to its whole length as its own gap opens.
-        const its = half.own(index)
         const along = place > 0 ? at / place : 1
         const grown = THREE.MathUtils.smoothstep(open, 0, 1)
-        own = { angle: half.turn0 + (half.turn * index + its.turn) * along, long: wing.starts + (1 - wing.starts) * grown, wide: its.wide, curve: its.curve }
+        own = { angle: half.turn0 + half.turn * index * along, long: half.starts + (1 - half.starts) * grown }
       }
       const { left, right } = half.fans ? petal(half, at, 1, 1, lift, own) : petal(half, at, whole, curl, lift, own)
       for (const point of [...left, ...right]) {
@@ -557,7 +543,7 @@ for (const name of ['eagle', 'owl'] as const) {
 const about = document.querySelector<HTMLElement>('#about')!
 const words = {
   v1: about.textContent ?? '',
-  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Every petal of both wings has its inner tip on one centre and turns about it, and is as long as it takes for its outer tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. It is kept spare and a little irregular: few petals, no two quite alike. Shapes only. Play fans it open like a stack of cards, each petal growing as it goes, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',
+  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Every petal of both wings has its inner tip on one centre and turns about it by one even step, and is as long as it takes for its outer tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. Shapes only. Play fans it open from the top like a stack of cards, each petal growing as it goes, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',
 }
 for (const name of ['v1', 'v2'] as const) {
   document.querySelector<HTMLButtonElement>(`#${name}`)!.addEventListener('click', () => {
