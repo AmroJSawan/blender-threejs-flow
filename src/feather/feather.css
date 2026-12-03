@@ -1,9 +1,12 @@
 /* The feather study: the petals drawn live, filling the page; its name and switches above, the opening slider below. */
 .feather-page { --page: #0e0f12; --ink: #f2f3f5; --quiet: rgba(242, 243, 245, 0.55); --line: rgba(242, 243, 245, 0.14); --held: rgba(242, 243, 245, 0.12);
   height: 100vh; margin: 0; overflow: hidden; background: var(--page); color: var(--ink); font: 500 14px/1.4 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: -0.01em; }
+/* Monochrome: a plain light page, so the words and switches turn dark. */
+.feather-page.mono { --page: #f4f4f4; --ink: #1b1c1f; --quiet: rgba(27, 28, 31, 0.6); --line: rgba(27, 28, 31, 0.2); --held: rgba(27, 28, 31, 0.08); }
 .feather-page * { box-sizing: border-box; }
 .feather-page canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .feather-page #reference { position: fixed; pointer-events: none; opacity: 0.55; filter: invert(1); mix-blend-mode: screen; }
+.feather-page.mono #reference { filter: none; mix-blend-mode: multiply; }
 .feather-page header { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 22px; pointer-events: none; }
 .feather-page header a { color: var(--quiet); text-decoration: none; pointer-events: auto; }
 .feather-page header a:hover { color: var(--ink); }

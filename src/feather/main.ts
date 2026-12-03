@@ -113,6 +113,8 @@ const settings = {
   page: '#0e0f12',
   petal: '#cfe3ea',
   edge: '#ffffff',
+  /** Monochrome: the whole form as one flat shape in one colour on a plain page, with no shading and no outlines. */
+  mono: { page: '#f4f4f4', form: '#6e6e6e' },
 }
 
 /** How fast the golden spiral's radius grows with its angle: by the golden ratio every quarter turn. */
@@ -245,6 +247,7 @@ fit()
 /** The petals: one sheet and one outline each, rebuilt whenever the opening changes. The far half is drawn first, under the near one. */
 const sheet = new THREE.MeshStandardMaterial({ color: settings.petal, roughness: 0.7, side: THREE.DoubleSide, transparent: true, opacity: 1, depthWrite: false })
 const outline = new THREE.LineBasicMaterial({ color: settings.edge })
+const flat = new THREE.MeshBasicMaterial({ color: settings.mono.form, side: THREE.DoubleSide, transparent: true, opacity: 1, depthWrite: false })
 const stations = 2 * settings.fine - 1
 const faces: number[] = []
 for (let i = 0; i < stations - 1; i++) faces.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2)
@@ -256,14 +259,14 @@ const petals = [far, near].flatMap((half, layer) =>
     body.setIndex(faces)
     const rim = new THREE.BufferGeometry()
     rim.setAttribute('position', new THREE.BufferAttribute(new Float32Array(stations * 6), 3))
-    const mesh = new THREE.Mesh(body, sheet)
+    const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(body, sheet)
     // The petals are solid and are laid one over another in drawing order: the far half first, and within a half the
     // larger petals first. Each petal's outline is drawn straight after its own sheet, so later petals cover it.
     mesh.renderOrder = layer * 100 + (half.last - index)
     const loop = new THREE.LineLoop(rim, outline)
     loop.renderOrder = mesh.renderOrder + 0.5
     scene.add(mesh, loop)
-    return { half, index, place, body, rim }
+    return { half, index, place, body, rim, mesh }
   }),
 )
 /** The mirrored half's placing when the form is `open`: from lying in the first half's stack to its own place. */
@@ -397,6 +400,16 @@ for (const name of ['eagle', 'owl'] as const) {
     play.setAttribute('aria-pressed', 'true')
   })
 }
+/** Monochrome on or off: one flat colour for every petal and no outlines, on a plain page; or the shaded, outlined form. */
+const mono = document.querySelector<HTMLButtonElement>('#mono')!
+mono.addEventListener('click', () => {
+  const on = mono.getAttribute('aria-pressed') !== 'true'
+  mono.setAttribute('aria-pressed', String(on))
+  document.body.classList.toggle('mono', on)
+  scene.background = new THREE.Color(on ? settings.mono.page : settings.page)
+  outline.visible = !on
+  for (const { mesh } of petals) mesh.material = on ? flat : sheet
+})
 document.querySelector<HTMLButtonElement>('#match')!.addEventListener('click', () => {
   controls.reset()
   stand()
