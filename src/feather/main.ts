@@ -46,6 +46,8 @@ type Half = {
   grow: number
   rise: number
   leaf: Leaf
+  /** If given, a petal's length is not set by the series' growth: it is as long as this says for the direction it points in (radians). */
+  reach?: (angle: number) => number
 }
 /**
  * The first half. Its numbers are fitted to the reference's open pose: to the eight petals marked on it, to its outer
@@ -144,8 +146,8 @@ function golden(t: number, span: number): [number, number] {
  * may run a little behind `open` as a feather's bend follows the wing. `lift` is how far along the axis the petal sits.
  */
 function petal(half: Half, reached: number, open: number, curl: number, lift: number): { left: THREE.Vector3[]; right: THREE.Vector3[] } {
-  const size = (settings.shut + (1 - settings.shut) * open) * half.grow ** reached
   const angle = THREE.MathUtils.degToRad(half.turn0 + half.turn * reached)
+  const size = (settings.shut + (1 - settings.shut) * open) * (half.reach ? half.reach(angle) : half.grow ** reached)
   const leaf = half.leaf
   // The petal's own bend opens with the form. Shut, it is straight and flat, lying square to the axis; as it grows it
   // takes its bend, its curve and its lift off the flat, all together.
@@ -196,7 +198,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 const scene = new THREE.Scene()
 scene.background = new THREE.Color(settings.page)
-scene.add(new THREE.HemisphereLight('#ffffff', '#3a4650', 2.2))
+const sky = new THREE.HemisphereLight('#ffffff', '#3a4650', 2.2)
+scene.add(sky)
 const sun = new THREE.DirectionalLight('#ffffff', 1.6)
 sun.position.set(-3, -2, 8)
 scene.add(sun)
@@ -225,6 +228,15 @@ const controls = new OrbitControls(camera, canvas)
 controls.enableDamping = true
 controls.target.set(0, 0, 0)
 
+/**
+ * The place in the eye's picture (in the still's pixels) that the middle of the window shows.
+ * The picture is turned about the eye's own centre, so the middle of the still's frame has moved: the window follows it.
+ */
+function middle(): [number, number] {
+  const turn = THREE.MathUtils.degToRad(settings.turned)
+  const out = [still.wide / 2 - still.centre[0], still.tall / 2 - still.centre[1]]
+  return [still.centre[0] + out[0] * Math.cos(turn) + out[1] * Math.sin(turn) + settings.moved[0], still.centre[1] - out[0] * Math.sin(turn) + out[1] * Math.cos(turn) + settings.moved[1]]
+}
 const reference = document.querySelector<HTMLImageElement>('#reference')!
 function fit(): void {
   const wide = window.innerWidth
@@ -233,27 +245,120 @@ function fit(): void {
   // The still's frame, fitted in the window; the window then shows this much of the still's picture, in its pixels.
   const scale = Math.min(wide / still.wide, tall / still.tall) * settings.fills
   const shown = [wide / scale, tall / scale]
-  // The picture is turned about the eye's own centre, so the middle of the still's frame has moved: the window follows it.
-  const turn = THREE.MathUtils.degToRad(settings.turned)
-  const out = [still.wide / 2 - still.centre[0], still.tall / 2 - still.centre[1]]
-  const middle = [still.centre[0] + out[0] * Math.cos(turn) + out[1] * Math.sin(turn), still.centre[1] - out[0] * Math.sin(turn) + out[1] * Math.cos(turn)]
-  const from = [middle[0] + settings.moved[0] - shown[0] / 2, middle[1] + settings.moved[1] - shown[1] / 2]
+  const [across, down] = middle()
+  const from = [across - shown[0] / 2, down - shown[1] / 2]
   camera.setViewOffset(FRAME, FRAME, from[0] - (still.centre[0] - FRAME / 2), from[1] - (still.centre[1] - FRAME / 2), shown[0], shown[1])
   Object.assign(reference.style, { left: `${-from[0] * scale}px`, top: `${-from[1] * scale}px`, width: `${still.wide * scale}px`, height: `${still.tall * scale}px`, transformOrigin: `${still.centre[0] * scale}px ${still.centre[1] * scale}px`, transform: `rotate(${-settings.turned}deg)` })
 }
 window.addEventListener('resize', fit)
 fit()
 
-/** The petals: one sheet and one outline each, rebuilt whenever the opening changes. The far half is drawn first, under the near one. */
+/**
+ * The second form, V2: one wing of the same leaf, and its exact mirror image beside it, standing face on to the eye.
+ * The tips of its petals end on a boundary that is not drawn and has the outline of a shield: flat across the top, straight
+ * down both sides for a way, then curving in to a point at the foot. Each petal is as long as it takes for its tip, as the
+ * eye sees it, to touch that boundary in the direction the petal points; so the tips trace the shield, and go on touching
+ * it as the wing fans open.
+ */
+const shield = {
+  /** Half its width; the heights of its top, of the place where its sides start to curve in, and of its foot; and how full that curve is. */
+  wide: 1.5,
+  top: 1.55,
+  straight: 0.5,
+  foot: -1.6,
+  full: 2.2,
+}
+/** Whether a place in the shield's own flat (across, up from its middle) lies inside it. */
+function inside(across: number, up: number): boolean {
+  if (up > shield.top || up < shield.foot) return false
+  const down = Math.max(shield.straight - up, 0) / (shield.straight - shield.foot)
+  return Math.abs(across) <= shield.wide * (1 - down ** shield.full)
+}
+/**
+ * The wing. Its petals fan from one point (`pivot`, across and up from the shield's middle), the first pointing down and
+ * each next turned upward from the last; the lower ones lie over the upper ones. Only the pointed side of the leaf is
+ * shown, and the pivot is set just far enough from the middle line that, open, the wing touches that line and does not
+ * cross it. Its petals stand `apart` in depth, in clean order (see `ordered`). The mirror image stands a share `behind`
+ * further from the eye, along the same lines of sight: that cannot be seen, and it keeps the two wings from cutting
+ * through each other half-way through the opening, when they reach a little across the middle line.
+ */
+const wing = { pivot: [-0.21, -0.32], apart: 0.012, behind: 0.4 }
+/**
+ * The shield's own flat: across, up, and towards the eye. Its middle is where the middle of the window looks, and it faces
+ * the eye square on from there, upright in the picture. The eye is then straight in front of the shield's middle line, so
+ * a wing and its mirror image are seen as exact mirror images too.
+ */
+function upright(): { flat: THREE.Matrix4; away: number } {
+  camera.updateMatrixWorld()
+  const seen = new THREE.Matrix4().extractRotation(camera.matrixWorld)
+  const [across, down] = middle()
+  const heart = new THREE.Vector3(((across - still.centre[0]) * still.away) / still.lens, (-(down - still.centre[1]) * still.away) / still.lens, 0).applyMatrix4(seen)
+  const toEye = eye.clone().sub(heart)
+  const forward = toEye.clone().normalize()
+  const side = new THREE.Vector3(0, 1, 0).transformDirection(seen).cross(forward).normalize()
+  return { flat: new THREE.Matrix4().makeBasis(side, forward.clone().cross(side), forward).setPosition(heart), away: toEye.length() }
+}
+const facing = upright()
+const feathered: Half = {
+  first: 0,
+  last: 15,
+  turn: -11,
+  turn0: 262,
+  grow: 1,
+  rise: 0,
+  leaf: { ...near.leaf, shown: 0.6 },
+  reach: (angle) => {
+    // The petal's tip stands off the flat, towards the eye, so it is seen a little further out than it is: the length
+    // is found by trying, until the tip as seen just touches the boundary.
+    const lift = Math.tan(THREE.MathUtils.degToRad(near.leaf.liftTip))
+    const seen = (long: number): boolean => {
+      const wider = facing.away / (facing.away - long * lift)
+      return inside((wing.pivot[0] + long * Math.cos(angle)) * wider, (wing.pivot[1] + long * Math.sin(angle)) * wider)
+    }
+    let [short, long] = [0, 4]
+    for (let step = 0; step < 30; step++) {
+      const tried = (short + long) / 2
+      if (seen(tried)) short = tried
+      else long = tried
+    }
+    return short
+  },
+}
+/** Where the wing stands, and where its mirror image does: the same, with left and right changed over. */
+const standing = facing.flat.clone().multiply(new THREE.Matrix4().makeTranslation(wing.pivot[0], wing.pivot[1], 0))
+const further = new THREE.Matrix4().makeTranslation(eye.x, eye.y, eye.z).multiply(new THREE.Matrix4().makeScale(1 + wing.behind, 1 + wing.behind, 1 + wing.behind)).multiply(new THREE.Matrix4().makeTranslation(-eye.x, -eye.y, -eye.z))
+const mirrored = further.multiply(facing.flat).multiply(new THREE.Matrix4().makeTranslation(-wing.pivot[0], wing.pivot[1], 0)).multiply(new THREE.Matrix4().makeScale(-1, 1, 1))
+
+/**
+ * A form is made of parts, each a half with its place: where it is put when the form is `open` (nothing: where it is made),
+ * how far its petals are set apart in depth to stand in clean order (see `ordered`; 0: not at all), and whether, shut,
+ * its stack lies under the first half's.
+ */
+type Part = { form: 'v1' | 'v2'; half: Half; placed: (open: number) => THREE.Matrix4 | undefined; apart: number; under: boolean }
+const parts: Part[] = [
+  { form: 'v1', half: far, placed: placing, apart: 0, under: true },
+  { form: 'v1', half: near, placed: () => undefined, apart: ordered.apart, under: false },
+  { form: 'v2', half: feathered, placed: () => mirrored, apart: wing.apart, under: false },
+  { form: 'v2', half: feathered, placed: () => standing, apart: wing.apart, under: false },
+]
+let form: Part['form'] = 'v1'
+
+/** The petals of both forms: one sheet and one outline each, rebuilt whenever the opening changes; only the chosen form's are shown. A form's first part is drawn first, under the next. */
 const sheet = new THREE.MeshStandardMaterial({ color: settings.petal, roughness: 0.7, side: THREE.DoubleSide, transparent: true, opacity: 1, depthWrite: false })
 const outline = new THREE.LineBasicMaterial({ color: settings.edge })
 const flat = new THREE.MeshBasicMaterial({ color: settings.mono.form, side: THREE.DoubleSide, transparent: true, opacity: 1, depthWrite: false })
 const stations = 2 * settings.fine - 1
 const faces: number[] = []
 for (let i = 0; i < stations - 1; i++) faces.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2)
-const petals = [far, near].flatMap((half, layer) =>
-  Array.from({ length: half.last - half.first + 1 }, (_, place) => {
+const petals = parts.flatMap((part, layer) => {
+  const half = part.half
+  const turned = (index: number): number => THREE.MathUtils.degToRad(half.turn0 + half.turn * index)
+  const long = (index: number): number => (half.reach ? half.reach(turned(index)) : half.grow ** index)
+  return Array.from({ length: half.last - half.first + 1 }, (_, place) => {
     const index = half.first + place
+    // How much petal there is behind this one in its half: the lengths of all the later petals but the last.
+    let behind = 0
+    for (let later = index; later < half.last; later++) behind += long(later)
     const body = new THREE.BufferGeometry()
     body.setAttribute('position', new THREE.BufferAttribute(new Float32Array(stations * 6), 3))
     body.setIndex(faces)
@@ -265,10 +370,11 @@ const petals = [far, near].flatMap((half, layer) =>
     mesh.renderOrder = layer * 100 + (half.last - index)
     const loop = new THREE.LineLoop(rim, outline)
     loop.renderOrder = mesh.renderOrder + 0.5
+    mesh.visible = loop.visible = part.form === form
     scene.add(mesh, loop)
-    return { half, index, place, body, rim, mesh }
-  }),
-)
+    return { part, half, index, place, behind, body, rim, mesh, loop }
+  })
+})
 /** The mirrored half's placing when the form is `open`: from lying in the first half's stack to its own place. */
 function placing(open: number): THREE.Matrix4 {
   // Shut, the mirror image of a straight leaf is turned back onto the first half's leaf.
@@ -323,51 +429,46 @@ function opened(stroke: Stroke, time: number): number {
  * petals can fan out one after another.
  */
 function shape(whole: number, openAt: (place: number) => number = () => whole, curl: number = whole): void {
-  const placed = placing(whole)
-  // How far along its series each petal has come. The gaps between neighbours open one after another, and a petal's place is
-  // the sum of the gaps before it: a gap can only open, so no petal ever passes its neighbour, whatever the timing.
-  const reached = new Map<Half, number[]>()
-  for (const half of [near, far]) {
+  const opening = THREE.MathUtils.clamp(whole, 0, 1)
+  const share = Math.min(opening / ordered.by, 1) * (1 + ordered.mid * 4 * opening * (1 - opening))
+  for (const part of parts) {
+    if (part.form !== form) continue
+    const half = part.half
+    const placed = part.placed(whole)
+    // How far along its series each petal has come. The gaps between neighbours open one after another, and a petal's place is
+    // the sum of the gaps before it: a gap can only open, so no petal ever passes its neighbour, whatever the timing.
     const count = half.last - half.first
-    const places = [half.first * openAt(0)]
-    for (let place = 1; place <= count; place++) places.push(places[place - 1] + openAt(place / count))
-    reached.set(half, places)
-  }
-  for (const { half, index, place, body, rim } of petals) {
-    const along = place / (half.last - half.first)
-    const open = openAt(along)
-    const at = reached.get(half)![place]
-    // Shut, all the petals lie in one close stack, the mirrored half's under the first half's; each takes its own step
-    // along the axis only as it opens.
-    const mirrored = half === far
-    const lift = half.rise * at + settings.stacked * (mirrored ? -(place + 1) : index) * (1 - open)
-    const { left, right } = petal(half, at, whole, curl, lift)
-    if (mirrored) for (const point of [...left, ...right]) point.applyMatrix4(placed)
-    else {
-      // The first half's petals stand in order of depth: each is brought towards the eye along its lines of sight, by
-      // the sizes of all the larger petals between it and the last (see `ordered`).
-      const sizes = (to: number): number => (half.grow ** to - 1) / (half.grow - 1)
-      const opening = THREE.MathUtils.clamp(whole, 0, 1)
-      const share = Math.min(opening / ordered.by, 1) * (1 + ordered.mid * 4 * opening * (1 - opening))
-      const nearer = ordered.apart * (sizes(half.last) - sizes(index)) * share
-      for (const point of [...left, ...right]) point.sub(eye).multiplyScalar(1 - nearer).add(eye)
+    let at = half.first * openAt(0)
+    for (const { part: its, index, place, behind, body, rim } of petals) {
+      if (its !== part) continue
+      if (place > 0) at += openAt(place / count)
+      const open = openAt(place / count)
+      // Shut, all the petals lie in one close stack, the mirrored half's under the first half's; each takes its own step
+      // along the axis only as it opens.
+      const lift = half.rise * at + settings.stacked * (part.under ? -(place + 1) : index) * (1 - open)
+      const { left, right } = petal(half, at, whole, curl, lift)
+      for (const point of [...left, ...right]) {
+        if (placed) point.applyMatrix4(placed)
+        // The petals stand in order of depth: each is brought towards the eye along its lines of sight, by the lengths
+        // of the later petals behind it (see `ordered`).
+        if (part.apart) point.sub(eye).multiplyScalar(1 - part.apart * behind * share).add(eye)
+      }
+      const sides = body.getAttribute('position') as THREE.BufferAttribute
+      const edge = rim.getAttribute('position') as THREE.BufferAttribute
+      left.forEach((point, i) => {
+        sides.setXYZ(2 * i, point.x, point.y, point.z)
+        sides.setXYZ(2 * i + 1, right[i].x, right[i].y, right[i].z)
+        edge.setXYZ(i, point.x, point.y, point.z)
+        edge.setXYZ(2 * left.length - 1 - i, right[i].x, right[i].y, right[i].z)
+      })
+      sides.needsUpdate = true
+      edge.needsUpdate = true
+      body.computeVertexNormals()
+      body.computeBoundingSphere()
+      rim.computeBoundingSphere()
     }
-    const sides = body.getAttribute('position') as THREE.BufferAttribute
-    const edge = rim.getAttribute('position') as THREE.BufferAttribute
-    left.forEach((point, i) => {
-      sides.setXYZ(2 * i, point.x, point.y, point.z)
-      sides.setXYZ(2 * i + 1, right[i].x, right[i].y, right[i].z)
-      edge.setXYZ(i, point.x, point.y, point.z)
-      edge.setXYZ(2 * left.length - 1 - i, right[i].x, right[i].y, right[i].z)
-    })
-    sides.needsUpdate = true
-    edge.needsUpdate = true
-    body.computeVertexNormals()
-    body.computeBoundingSphere()
-    rim.computeBoundingSphere()
   }
 }
-
 const slider = document.querySelector<HTMLInputElement>('#open')!
 const amount = document.querySelector<HTMLOutputElement>('#amount')!
 const bend = document.querySelector<HTMLOutputElement>('#bend')!
@@ -398,6 +499,25 @@ for (const name of ['eagle', 'owl'] as const) {
     playing = true
     began = performance.now()
     play.setAttribute('aria-pressed', 'true')
+  })
+}
+/**
+ * V1 or V2. V2 is lit from straight ahead and above, so that its two wings are shaded alike; V1 keeps its own light.
+ */
+const about = document.querySelector<HTMLElement>('#about')!
+const words = {
+  v1: about.textContent ?? '',
+  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Each petal is as long as it takes for its tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. Shapes only. Play opens it as a wing stroke, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',
+}
+for (const name of ['v1', 'v2'] as const) {
+  document.querySelector<HTMLButtonElement>(`#${name}`)!.addEventListener('click', () => {
+    form = name
+    for (const other of ['v1', 'v2']) document.querySelector(`#${other}`)!.setAttribute('aria-pressed', String(other === name))
+    for (const { part, mesh, loop } of petals) mesh.visible = loop.visible = part.form === name
+    about.textContent = words[name]
+    sun.position.copy(name === 'v2' ? new THREE.Vector3(0, 3, 8).transformDirection(facing.flat).multiplyScalar(8) : new THREE.Vector3(-3, -2, 8))
+    sky.position.copy(name === 'v2' ? new THREE.Vector3(0, 1, 0).transformDirection(facing.flat) : new THREE.Vector3(0, 1, 0))
+    set(Number(slider.value))
   })
 }
 /** Monochrome on or off: one flat colour for every petal and no outlines, on a plain page; or the shaded, outlined form. */
