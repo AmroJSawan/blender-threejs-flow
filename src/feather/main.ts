@@ -287,7 +287,8 @@ function inside(across: number, up: number): boolean {
 }
 /**
  * The wing. Its petals fan about one centre on the shield's middle line (`centre`, up from the shield's middle), the first
- * pointing down and each next turned upward from the last; the lower ones lie over the upper ones. The mirror image fans
+ * pointing up beside the middle line, the longest of them, and each next turned downward from the last; the upper ones lie
+ * over the lower ones. So the fan opens from that top petal, downward. The mirror image fans
  * about the same centre, so every petal of both wings has its inner tip there and turns about that one point.
  * Its petals stand `apart` in depth, in clean order (see `ordered`).
  * Near the centre the petals of one wing would reach across the middle line into the other; each wing is drawn only on its
@@ -296,10 +297,10 @@ function inside(across: number, up: number): boolean {
  * The wing is kept spare and a little irregular, as a drawn sign is and a counted row is not. It has few petals, each a
  * plain paddle: a point at the centre, fullest towards the outer end, and round there. No two are quite alike: each has
  * its own small departure in turn (`loose.turn`, as a share of the step between petals), in width and in curve, drawn by
- * lot once from `lot` and the same every time. Higher petals are a little wider than lower ones (`widens`, each on the last).
+ * lot once from `lot` and the same every time. Higher petals are a little wider than lower ones (`widens`, each on the one below).
  * A petal starts at `starts` of its length and grows to all of it as its own gap in the fan opens.
  */
-const wing = { centre: -0.32, apart: 0.014, lap: 0.004, loose: { turn: 0.22, wide: 0.22, curve: 0.35 }, lot: 11, widens: 1.035, curve: 0.55, starts: 0.3 }
+const wing = { centre: -0.32, apart: 0.034, lap: 0.004, loose: { turn: 0.22, wide: 0.22, curve: 0.35 }, lot: 11, widens: 1.035, curve: 0.55, starts: 0.3 }
 /** A number from 0 to 1 that depends only on what it is asked for: the same lot always draws the same number. */
 function drawn(index: number, of: number): number {
   const mixed = Math.sin(index * 127.1 + of * 311.7 + wing.lot * 74.7) * 43758.5453
@@ -324,19 +325,23 @@ const facing = upright()
 const feathered: Half = {
   first: 0,
   last: 8,
-  turn: -20.625,
-  turn0: 262,
+  turn: 20.625,
+  turn0: 97,
   grow: 1,
   rise: 0,
   // The first half's leaf made plainer: its round side is left out, so its inner end is a tip on the axis; it is
   // narrower, fullest towards its outer end, and round there.
   leaf: { ...near.leaf, head: 0.001, blade: 0.115, tip: 0.45, end: 0.9 },
   fans: true,
-  own: (index) => ({
-    turn: (drawn(index, 1) - 0.5) * 2 * wing.loose.turn * 20.625,
-    wide: wing.widens ** index * (1 + (drawn(index, 2) - 0.5) * 2 * wing.loose.wide),
-    curve: wing.curve * (1 + (drawn(index, 3) - 0.5) * 2 * wing.loose.curve),
-  }),
+  own: (index) => {
+    // The lots are drawn by how high the petal stands, counted from the lowest.
+    const up = 8 - index
+    return {
+      turn: (drawn(up, 1) - 0.5) * 2 * wing.loose.turn * 20.625,
+      wide: wing.widens ** up * (1 + (drawn(up, 2) - 0.5) * 2 * wing.loose.wide),
+      curve: wing.curve * (1 + (drawn(up, 3) - 0.5) * 2 * wing.loose.curve),
+    }
+  },
   reach: (angle) => {
     // The petal's tip stands off the flat, towards the eye, so it is seen a little further out than it is: the length
     // is found by trying, until the tip as seen just touches the boundary.
