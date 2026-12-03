@@ -195,6 +195,7 @@ function petal(half: Half, reached: number, open: number, curl: number, lift: nu
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+renderer.localClippingEnabled = true
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 const scene = new THREE.Scene()
 scene.background = new THREE.Color(settings.page)
@@ -275,20 +276,20 @@ function inside(across: number, up: number): boolean {
   return Math.abs(across) <= shield.wide * (1 - down ** shield.full)
 }
 /**
- * The wing. Its petals fan from one point (`pivot`, across and up from the shield's middle), the first pointing down and
- * each next turned upward from the last; the lower ones lie over the upper ones. Only the pointed side of the leaf is
- * shown, and the pivot is set just far enough from the middle line that, open, the wing touches that line and does not
- * cross it. Its petals stand `apart` in depth, in clean order (see `ordered`). The mirror image stands a share `behind`
- * further from the eye, along the same lines of sight: that cannot be seen, and it keeps the two wings from cutting
- * through each other half-way through the opening, when they reach a little across the middle line.
+ * The wing. Its petals fan about one centre on the shield's middle line (`centre`, up from the shield's middle), the first
+ * pointing down and each next turned upward from the last; the lower ones lie over the upper ones. The mirror image fans
+ * about the same centre, so every petal of both wings has its inner tip there and turns about that one point.
+ * Its petals stand `apart` in depth, in clean order (see `ordered`).
+ * Near the centre the petals of one wing would reach across the middle line into the other; each wing is drawn only on its
+ * own side of that line (and a hair, `lap`, beyond it, so that no gap shows), which joins the two as one mirrored body.
  */
-const wing = { pivot: [-0.21, -0.32], apart: 0.012, behind: 0.4 }
+const wing = { centre: -0.32, apart: 0.014, lap: 0.004 }
 /**
  * The shield's own flat: across, up, and towards the eye. Its middle is where the middle of the window looks, and it faces
  * the eye square on from there, upright in the picture. The eye is then straight in front of the shield's middle line, so
- * a wing and its mirror image are seen as exact mirror images too.
+ * a wing and its mirror image are seen as exact mirror images too. `side` is its across direction and `heart` its middle.
  */
-function upright(): { flat: THREE.Matrix4; away: number } {
+function upright(): { flat: THREE.Matrix4; away: number; side: THREE.Vector3; heart: THREE.Vector3 } {
   camera.updateMatrixWorld()
   const seen = new THREE.Matrix4().extractRotation(camera.matrixWorld)
   const [across, down] = middle()
@@ -296,7 +297,7 @@ function upright(): { flat: THREE.Matrix4; away: number } {
   const toEye = eye.clone().sub(heart)
   const forward = toEye.clone().normalize()
   const side = new THREE.Vector3(0, 1, 0).transformDirection(seen).cross(forward).normalize()
-  return { flat: new THREE.Matrix4().makeBasis(side, forward.clone().cross(side), forward).setPosition(heart), away: toEye.length() }
+  return { flat: new THREE.Matrix4().makeBasis(side, forward.clone().cross(side), forward).setPosition(heart), away: toEye.length(), side, heart }
 }
 const facing = upright()
 const feathered: Half = {
@@ -306,14 +307,16 @@ const feathered: Half = {
   turn0: 262,
   grow: 1,
   rise: 0,
-  leaf: { ...near.leaf, shown: 0.6 },
+  // The first half's leaf, but ending at the centre: its round side is left out, so its inner end is a tip on the axis;
+  // and it is fullest nearer that end, as a feather is.
+  leaf: { ...near.leaf, head: 0.001, end: 0.2 },
   reach: (angle) => {
     // The petal's tip stands off the flat, towards the eye, so it is seen a little further out than it is: the length
     // is found by trying, until the tip as seen just touches the boundary.
     const lift = Math.tan(THREE.MathUtils.degToRad(near.leaf.liftTip))
     const seen = (long: number): boolean => {
       const wider = facing.away / (facing.away - long * lift)
-      return inside((wing.pivot[0] + long * Math.cos(angle)) * wider, (wing.pivot[1] + long * Math.sin(angle)) * wider)
+      return inside(long * Math.cos(angle) * wider, (wing.centre + long * Math.sin(angle)) * wider)
     }
     let [short, long] = [0, 4]
     for (let step = 0; step < 30; step++) {
@@ -325,21 +328,22 @@ const feathered: Half = {
   },
 }
 /** Where the wing stands, and where its mirror image does: the same, with left and right changed over. */
-const standing = facing.flat.clone().multiply(new THREE.Matrix4().makeTranslation(wing.pivot[0], wing.pivot[1], 0))
-const further = new THREE.Matrix4().makeTranslation(eye.x, eye.y, eye.z).multiply(new THREE.Matrix4().makeScale(1 + wing.behind, 1 + wing.behind, 1 + wing.behind)).multiply(new THREE.Matrix4().makeTranslation(-eye.x, -eye.y, -eye.z))
-const mirrored = further.multiply(facing.flat).multiply(new THREE.Matrix4().makeTranslation(-wing.pivot[0], wing.pivot[1], 0)).multiply(new THREE.Matrix4().makeScale(-1, 1, 1))
+const standing = facing.flat.clone().multiply(new THREE.Matrix4().makeTranslation(0, wing.centre, 0))
+const mirrored = standing.clone().multiply(new THREE.Matrix4().makeScale(-1, 1, 1))
+/** The middle line as each wing keeps to it: the wing's own side of the plane through that line and the eye, and a hair beyond. */
+const ownSide = (sign: number): THREE.Plane => new THREE.Plane().setFromNormalAndCoplanarPoint(facing.side.clone().multiplyScalar(sign), facing.heart.clone().addScaledVector(facing.side, -sign * wing.lap))
 
 /**
  * A form is made of parts, each a half with its place: where it is put when the form is `open` (nothing: where it is made),
- * how far its petals are set apart in depth to stand in clean order (see `ordered`; 0: not at all), and whether, shut,
- * its stack lies under the first half's.
+ * how far its petals are set apart in depth to stand in clean order (see `ordered`; 0: not at all), whether, shut,
+ * its stack lies under the first half's, and, if it is drawn on one side of a plane only, that plane.
  */
-type Part = { form: 'v1' | 'v2'; half: Half; placed: (open: number) => THREE.Matrix4 | undefined; apart: number; under: boolean }
+type Part = { form: 'v1' | 'v2'; half: Half; placed: (open: number) => THREE.Matrix4 | undefined; apart: number; under: boolean; keeps?: THREE.Plane }
 const parts: Part[] = [
   { form: 'v1', half: far, placed: placing, apart: 0, under: true },
   { form: 'v1', half: near, placed: () => undefined, apart: ordered.apart, under: false },
-  { form: 'v2', half: feathered, placed: () => mirrored, apart: wing.apart, under: false },
-  { form: 'v2', half: feathered, placed: () => standing, apart: wing.apart, under: false },
+  { form: 'v2', half: feathered, placed: () => mirrored, apart: wing.apart, under: false, keeps: ownSide(1) },
+  { form: 'v2', half: feathered, placed: () => standing, apart: wing.apart, under: false, keeps: ownSide(-1) },
 ]
 let form: Part['form'] = 'v1'
 
@@ -352,6 +356,9 @@ const faces: number[] = []
 for (let i = 0; i < stations - 1; i++) faces.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2)
 const petals = parts.flatMap((part, layer) => {
   const half = part.half
+  // A part that keeps to one side of a plane has its own copies of the three looks, cut off at that plane.
+  const kept = <Look extends THREE.Material>(look: Look): Look => (part.keeps ? Object.assign(look.clone(), { clippingPlanes: [part.keeps] }) : look)
+  const looks = { shaded: kept(sheet), plain: kept(flat), edge: kept(outline) }
   const turned = (index: number): number => THREE.MathUtils.degToRad(half.turn0 + half.turn * index)
   const long = (index: number): number => (half.reach ? half.reach(turned(index)) : half.grow ** index)
   return Array.from({ length: half.last - half.first + 1 }, (_, place) => {
@@ -364,15 +371,15 @@ const petals = parts.flatMap((part, layer) => {
     body.setIndex(faces)
     const rim = new THREE.BufferGeometry()
     rim.setAttribute('position', new THREE.BufferAttribute(new Float32Array(stations * 6), 3))
-    const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(body, sheet)
+    const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(body, looks.shaded)
     // The petals are solid and are laid one over another in drawing order: the far half first, and within a half the
     // larger petals first. Each petal's outline is drawn straight after its own sheet, so later petals cover it.
     mesh.renderOrder = layer * 100 + (half.last - index)
-    const loop = new THREE.LineLoop(rim, outline)
+    const loop = new THREE.LineLoop(rim, looks.edge)
     loop.renderOrder = mesh.renderOrder + 0.5
     mesh.visible = loop.visible = part.form === form
     scene.add(mesh, loop)
-    return { part, half, index, place, behind, body, rim, mesh, loop }
+    return { part, half, index, place, behind, body, rim, mesh, loop, looks }
   })
 })
 /** The mirrored half's placing when the form is `open`: from lying in the first half's stack to its own place. */
@@ -507,7 +514,7 @@ for (const name of ['eagle', 'owl'] as const) {
 const about = document.querySelector<HTMLElement>('#about')!
 const words = {
   v1: about.textContent ?? '',
-  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Each petal is as long as it takes for its tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. Shapes only. Play opens it as a wing stroke, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',
+  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Every petal of both wings has its inner tip on one centre and turns about it, and is as long as it takes for its outer tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. Shapes only. Play opens it as a wing stroke, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',
 }
 for (const name of ['v1', 'v2'] as const) {
   document.querySelector<HTMLButtonElement>(`#${name}`)!.addEventListener('click', () => {
@@ -527,8 +534,10 @@ mono.addEventListener('click', () => {
   mono.setAttribute('aria-pressed', String(on))
   document.body.classList.toggle('mono', on)
   scene.background = new THREE.Color(on ? settings.mono.page : settings.page)
-  outline.visible = !on
-  for (const { mesh } of petals) mesh.material = on ? flat : sheet
+  for (const { mesh, looks } of petals) {
+    mesh.material = on ? looks.plain : looks.shaded
+    looks.edge.visible = !on
+  }
 })
 document.querySelector<HTMLButtonElement>('#match')!.addEventListener('click', () => {
   controls.reset()
