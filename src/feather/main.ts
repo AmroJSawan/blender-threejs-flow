@@ -50,9 +50,8 @@ type Half = {
 /**
  * The first half. Its numbers are fitted to the reference's open pose: to the eight petals marked on it, to its outer
  * outline, and to its edge lines where this half is in clear view (blender-side study, kept out of the repository).
- * Its petals meet almost at one point, so that no blade crosses another: each sits one small, even step along the axis
- * from the last (`rise`), enough to show them as a spaced stack where they meet. The reference's own petals are stepped
- * about five times further apart, so this costs some closeness to it: blade tips are about 22 px off on the 1920-wide still.
+ * All its petals meet at one point (no step along the axis), so that no blade crosses another; that costs some closeness
+ * to the reference, where the petals' roots are spread out: blade tips are about 22 px off on the 1920-wide still.
  */
 const near: Half = {
   first: 0,
@@ -60,7 +59,7 @@ const near: Half = {
   turn: -16.973311548867148,
   turn0: 34.83594302154003,
   grow: 1.1269074560037258,
-  rise: 0.03,
+  rise: 0,
   leaf: { head: 0.5872488981146203, bend: -56.23566976690514, liftTip: 34.3740548430892, liftHead: 19.68182118433167, blade: 0.16578505659239653, tip: 0.5109555255084729, end: 0.4916957231318486, span: 95.97325883795857, side: 1 },
 }
 /** Where the first half sits when the form is open: its meeting point moved, its axis tilted, a little enlarged. Shut, it sits at the middle, untilted. */
