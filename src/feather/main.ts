@@ -58,6 +58,10 @@ type Half = {
   starts?: number
   /** If given, the open fan is never quite still: each petal sways this many degrees either way, slowly, one a little after the next. */
   breathes?: number
+  /** If given, a fanning half settles like a spring: it keeps this share of the stroke's small swing past open, and no more. */
+  springs?: number
+  /** If given, the petals part a little where they are touched: those beside the touch lean this many degrees away from it. */
+  parts?: number
 }
 /** One petal's own particulars at a moment, where they are not the series': the way it points (degrees), and what its length is multiplied by. */
 type Own = { angle: number; long: number }
@@ -136,8 +140,10 @@ const settings = {
    * one's (`low`). `thin` and `dense` are how much of what is behind a petal it hides at its tip and at the centre.
    * A soft warm light stands behind the centre (`halo`: how strong), and every few seconds a faint light runs out along
    * each petal, one after another (`sheen`: how strong; `sweeps`: a second). All of it is kept low and diffused.
+   * The glass answers a touch: it lights up softly under the pointer (`touch`), and a click sends one ring of light out
+   * from the centre (`ring`). A petal does not pop into being: it gathers its light as it grows.
    */
-  glass: { heart: '#ff9a5c', body: '#e9eeff', high: '#b7a6ff', low: '#7fdcf5', thin: 0.34, dense: 0.46, rim: 0.3, halo: 0.42, sheen: 0.16, sweeps: 0.11 },
+  glass: { heart: '#ff9a5c', body: '#e9eeff', high: '#b7a6ff', low: '#7fdcf5', thin: 0.34, dense: 0.46, rim: 0.3, halo: 0.42, sheen: 0.16, sweeps: 0.11, touch: 0.42, ring: 0.5 },
 }
 
 /** How fast the golden spiral's radius grows with its angle: by the golden ratio every quarter turn. */
@@ -341,6 +347,8 @@ const feathered: Half = {
   fans: true,
   starts: 0.3,
   breathes: 1.1,
+  springs: 0.5,
+  parts: 2.4,
   reach: (angle) => {
     // The petal's tip stands off the flat, towards the eye, so it is seen a little further out than it is: the length
     // is found by trying, until the tip as seen just touches the boundary.
@@ -367,13 +375,14 @@ const ownSide = (sign: number): THREE.Plane => new THREE.Plane().setFromNormalAn
 /**
  * A form is made of parts, each a half with its place: where it is put when the form is `open` (nothing: where it is made),
  * how far its petals are set apart in depth to stand in clean order (see `ordered`; 0: not at all), whether, shut,
- * its stack lies under the first half's, if it is drawn on one side of a plane only, that plane, and whether it has the glass look.
+ * its stack lies under the first half's, if it is drawn on one side of a plane only, that plane, whether it has the glass look,
+ * and whether it is a mirror image (left and right changed over).
  */
-type Part = { form: 'v1' | 'v2'; half: Half; placed: (open: number) => THREE.Matrix4 | undefined; apart: number; under: boolean; keeps?: THREE.Plane; glass?: boolean }
+type Part = { form: 'v1' | 'v2'; half: Half; placed: (open: number) => THREE.Matrix4 | undefined; apart: number; under: boolean; keeps?: THREE.Plane; glass?: boolean; flips?: boolean }
 const parts: Part[] = [
   { form: 'v1', half: far, placed: placing, apart: 0, under: true },
   { form: 'v1', half: near, placed: () => undefined, apart: ordered.apart, under: false },
-  { form: 'v2', half: feathered, placed: () => mirrored, apart: wing.apart, under: false, keeps: ownSide(1), glass: true },
+  { form: 'v2', half: feathered, placed: () => mirrored, apart: wing.apart, under: false, keeps: ownSide(1), glass: true, flips: true },
   { form: 'v2', half: feathered, placed: () => standing, apart: wing.apart, under: false, keeps: ownSide(-1), glass: true },
 ]
 let form: Part['form'] = 'v1'
@@ -383,7 +392,19 @@ const sheet = new THREE.MeshStandardMaterial({ color: settings.petal, roughness:
 const outline = new THREE.LineBasicMaterial({ color: settings.edge })
 const flat = new THREE.MeshBasicMaterial({ color: settings.mono.form, side: THREE.DoubleSide, transparent: true, opacity: 1, depthWrite: false })
 /** What the glass look is told as time passes: the seconds gone by, and how open the form is. One pair for all its sheets. */
-const passing = { time: { value: 0 }, open: { value: 1 } }
+const passing = {
+  time: { value: 0 },
+  open: { value: 1 },
+  // where the eye stands and how the shield's flat lies, so that every point can be found on that flat as the eye sees it
+  eyeAt: { value: eye },
+  toward: { value: new THREE.Vector3().setFromMatrixColumn(facing.flat, 2) },
+  heartAt: { value: facing.heart },
+  // the fan's centre on the flat; where the flat is touched, and how much (0 … 1); and the seconds since the last click
+  hub: { value: new THREE.Vector3(0, wing.centre, 0).applyMatrix4(facing.flat) },
+  touch: { value: new THREE.Vector3() },
+  touched: { value: 0 },
+  rung: { value: 99 },
+}
 /** The glass look for one part: a sheet of light, cut off at the part's plane if it keeps to one side of one. */
 function glass(keeps?: THREE.Plane): THREE.ShaderMaterial {
   const look = settings.glass
@@ -396,17 +417,28 @@ function glass(keeps?: THREE.Plane): THREE.ShaderMaterial {
       low: { value: new THREE.Color(look.low) },
       hides: { value: new THREE.Vector2(look.thin, look.dense) },
       lights: { value: new THREE.Vector3(look.rim, look.sheen, look.sweeps) },
+      answers: { value: new THREE.Vector2(look.touch, look.ring) },
     },
     vertexShader: /* glsl */ `
       #include <clipping_planes_pars_vertex>
       attribute float order;
+      attribute float grown;
+      uniform vec3 eyeAt;
+      uniform vec3 toward;
+      uniform vec3 heartAt;
       varying vec2 at;
       varying float which;
       varying float facing;
+      varying float grew;
+      varying vec3 onFlat;
       void main() {
         at = uv;
         which = order;
+        grew = grown;
         facing = abs(normalize(normalMatrix * normal).z);
+        // The same point as the eye sees it on the shield's flat, whatever its depth.
+        vec3 sight = position - eyeAt;
+        onFlat = eyeAt + sight * (dot(heartAt - eyeAt, toward) / dot(sight, toward));
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         #include <clipping_planes_vertex>
         gl_Position = projectionMatrix * mvPosition;
@@ -420,9 +452,16 @@ function glass(keeps?: THREE.Plane): THREE.ShaderMaterial {
       uniform vec3 low;
       uniform vec2 hides;
       uniform vec3 lights;
+      uniform vec2 answers;
+      uniform vec3 hub;
+      uniform vec3 touch;
+      uniform float touched;
+      uniform float rung;
       varying vec2 at;
       varying float which;
       varying float facing;
+      varying float grew;
+      varying vec3 onFlat;
       void main() {
         #include <clipping_planes_fragment>
         float inward = at.y;                       // 0 at the outer tip, 1 at the centre
@@ -436,9 +475,15 @@ function glass(keeps?: THREE.Plane): THREE.ShaderMaterial {
         float rim = pow(edge, 3.0) * lights.x;
         float runs = fract(time * lights.z - which * 0.3);
         float sheen = smoothstep(0.16, 0.0, abs((1.0 - inward) - (runs * 1.6 - 0.3))) * lights.y;
-        colour += vec3(rim + sheen);
-        float covers = mix(hides.x, hides.y, smoothstep(0.0, 1.0, inward)) + rim + sheen * 0.6;
-        gl_FragColor = vec4(colour, clamp(covers, 0.0, 0.94));
+        // The glass lights up softly where it is touched, and a click sends one ring of light out from the centre.
+        float near = distance(onFlat, touch);
+        float lit = exp(-near * near * 3.2) * touched * answers.x;
+        float out1 = distance(onFlat, hub) - rung * 2.4;
+        float ring = exp(-out1 * out1 * 9.0) * exp(-rung * 1.5) * answers.y;
+        colour += vec3(rim + sheen + lit + ring);
+        float covers = mix(hides.x, hides.y, smoothstep(0.0, 1.0, inward)) + rim + sheen * 0.6 + lit * 0.5 + ring * 0.4;
+        // A petal gathers its light as it grows.
+        gl_FragColor = vec4(colour, clamp(covers, 0.0, 0.94) * smoothstep(0.0, 0.75, grew));
         #include <colorspace_fragment>
       }`,
     side: THREE.DoubleSide,
@@ -510,6 +555,7 @@ const petals = parts.flatMap((part, layer) => {
     for (let i = 0; i < stations; i++) across.set([0, i / (stations - 1), 1, i / (stations - 1)], i * 4)
     body.setAttribute('uv', new THREE.BufferAttribute(across, 2))
     body.setAttribute('order', new THREE.BufferAttribute(new Float32Array(stations * 2).fill(count ? place / count : 0), 1))
+    body.setAttribute('grown', new THREE.BufferAttribute(new Float32Array(stations * 2).fill(1), 1))
     const rim = new THREE.BufferGeometry()
     rim.setAttribute('position', new THREE.BufferAttribute(new Float32Array(stations * 6), 3))
     const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(body, looks.shaded)
@@ -571,6 +617,16 @@ function opened(stroke: Stroke, time: number): number {
   const after = time - sweep
   return 1 + stroke.over * Math.exp(-after / (stroke.settles * beat)) * Math.sin((2 * Math.PI * after) / beat)
 }
+/** Where a part is touched, in its own half's flat: the direction of the touch from the centre (degrees), and how much it counts (0 … 1). */
+function touching(part: Part): { way: number; much: number } {
+  const at = passing.touch.value.clone().applyMatrix4(facing.flat.clone().invert())
+  const across = part.flips ? -at.x : at.x
+  const up = at.y - wing.centre
+  const out = Math.hypot(across, up)
+  // A touch right at the centre, or well outside the form, parts nothing.
+  const reach = THREE.MathUtils.smoothstep(out, 0.2, 0.7) * (1 - THREE.MathUtils.smoothstep(out, 2.3, 3))
+  return { way: THREE.MathUtils.radToDeg(Math.atan2(up, across)), much: passing.touched.value * reach }
+}
 /**
  * Rebuilds every petal. `whole` is how open the form is and `curl` how far the petals' own bend has come. `openAt` gives how
  * far the gap before each petal has opened, from the petal's place in its half (0 the first … 1 the last), so that the
@@ -587,7 +643,15 @@ function shape(whole: number, openAt: (place: number) => number = () => whole, c
     // the sum of the gaps before it: a gap can only open, so no petal ever passes its neighbour, whatever the timing.
     const count = half.last - half.first
     // A half that only fans keeps every gap between shut and open; the others may swing a little past open.
-    const gap = (place: number): number => (half.fans ? THREE.MathUtils.clamp(openAt(place / count), 0, 1) : openAt(place / count))
+    // A half that only fans keeps every gap between shut and open, but for a share of the swing past open if it settles
+    // like a spring; the others swing as the stroke has it.
+    const gap = (place: number): number => {
+      const opens = openAt(place / count)
+      if (!half.fans) return opens
+      return opens > 1 ? 1 + (half.springs ?? 0) * (opens - 1) : Math.max(opens, 0)
+    }
+    // Where this part is touched, in its own half's flat: the way from the centre (degrees), and how strongly it counts.
+    const felt = touching(part)
     let at = half.first * gap(0)
     for (const { part: its, index, place, behind, body, rim } of petals) {
       if (its !== part) continue
@@ -604,7 +668,13 @@ function shape(whole: number, openAt: (place: number) => number = () => whole, c
         const grown = THREE.MathUtils.smoothstep(open, 0, 1)
         // Open, it sways a very little, one petal after another: the fan breathes.
         const sway = (half.breathes ?? 0) * Math.sin(passing.time.value * 0.9 - place * 0.45) * grown
-        own = { angle: half.turn0 + half.turn * index * along + sway, long: half.starts + (1 - half.starts) * grown }
+        const points = half.turn0 + half.turn * index * along
+        // Touched, the petals part: those to either side of the touch lean away from it, most at a little distance.
+        const aside = (((points - felt.way + 540) % 360) - 180) / 14
+        const leans = (half.parts ?? 0) * felt.much * aside * Math.exp(0.5 - 0.5 * aside * aside) * grown
+        own = { angle: points + sway + leans, long: half.starts + (1 - half.starts) * grown }
+        ;(body.getAttribute('grown') as THREE.BufferAttribute).array.fill(grown)
+        body.getAttribute('grown').needsUpdate = true
       }
       const { left, right } = half.fans ? petal(half, at, 1, 1, lift, own) : petal(half, at, whole, curl, lift, own)
       for (const point of [...left, ...right]) {
@@ -667,7 +737,7 @@ for (const name of ['eagle', 'owl'] as const) {
 const about = document.querySelector<HTMLElement>('#about')!
 const words = {
   v1: about.textContent ?? '',
-  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Every petal of both wings has its inner tip on one centre and turns about it by one even step, and is as long as it takes for its outer tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. It is drawn as thin sheets of light that show one another through, warm at the centre, and it breathes a little when open. Play fans it open from the top like a stack of cards, each petal growing as it goes, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',
+  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Every petal of both wings has its inner tip on one centre and turns about it by one even step, and is as long as it takes for its outer tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. It is drawn as thin sheets of light that show one another through, warm at the centre. It breathes a little when open, lights up and parts where you touch it, and a click sends a ring of light through it. Play fans it open from the top like a stack of cards, each petal growing as it goes, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',
 }
 for (const name of ['v1', 'v2'] as const) {
   document.querySelector<HTMLButtonElement>(`#${name}`)!.addEventListener('click', () => {
@@ -709,11 +779,25 @@ lines.addEventListener('click', () => {
 })
 set(1)
 
-/** Those who ask for less motion get the form without its breathing and its running light. */
+/** Those who ask for less motion get the form without its breathing, its running light and its answer to a touch. */
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
+/** The pointer on the shield's flat: where it is, whether it is over the page, and when the form was last clicked. */
+const pointer = { over: false, clicked: -99, ray: new THREE.Raycaster(), flat: new THREE.Plane().setFromNormalAndCoplanarPoint(passing.toward.value, facing.heart) }
+canvas.addEventListener('pointermove', (event) => {
+  pointer.ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, 1 - (event.clientY / window.innerHeight) * 2), camera)
+  pointer.over = pointer.ray.ray.intersectPlane(pointer.flat, passing.touch.value) !== null
+})
+canvas.addEventListener('pointerleave', () => (pointer.over = false))
+canvas.addEventListener('click', () => (pointer.clicked = performance.now() / 1000))
+let before = 0
 renderer.setAnimationLoop((now) => {
+  const passed = Math.min((now - before) / 1000, 0.1)
+  before = now
   passing.time.value = calm.matches ? 0 : now / 1000
   passing.open.value = Number(slider.value)
+  // The touch comes on and goes off softly.
+  passing.touched.value += ((pointer.over && !calm.matches ? 1 : 0) - passing.touched.value) * (1 - Math.exp(-passed * 7))
+  passing.rung.value = calm.matches ? 99 : now / 1000 - pointer.clicked
   // A form that breathes is rebuilt every frame, also when it is only standing open.
   if (!playing && !calm.matches && parts.some((part) => part.form === form && part.half.breathes)) shape(Number(slider.value))
   if (playing) {
