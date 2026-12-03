@@ -366,6 +366,18 @@ const feathered: Half = {
     return short
   },
 }
+/**
+ * The wing abstracted: the same wing brought down to what it takes to read it. It keeps the centre, the shield, the even
+ * step and the way it opens, and has half as many petals, each one plain part: a point at the centre, fullest towards
+ * its outer end and round there, with less curve. They are narrow enough to stand clear of one another, so the gaps
+ * between them are part of the drawing, and the eye closes the shield from six tips a side.
+ */
+const reduced: Half = {
+  ...feathered,
+  last: 5,
+  turn: 32,
+  leaf: { ...feathered.leaf, blade: 0.135, tip: 0.5, end: 0.85, span: near.leaf.span * 0.6 },
+}
 /** Where the wing stands, and where its mirror image does: the same, with left and right changed over. */
 const standing = facing.flat.clone().multiply(new THREE.Matrix4().makeTranslation(0, wing.centre, 0))
 const mirrored = standing.clone().multiply(new THREE.Matrix4().makeScale(-1, 1, 1))
@@ -378,12 +390,14 @@ const ownSide = (sign: number): THREE.Plane => new THREE.Plane().setFromNormalAn
  * its stack lies under the first half's, if it is drawn on one side of a plane only, that plane, whether it has the glass look,
  * and whether it is a mirror image (left and right changed over).
  */
-type Part = { form: 'v1' | 'v2'; half: Half; placed: (open: number) => THREE.Matrix4 | undefined; apart: number; under: boolean; keeps?: THREE.Plane; glass?: boolean; flips?: boolean }
+type Part = { form: 'v1' | 'v2' | 'v2 abstract'; half: Half; placed: (open: number) => THREE.Matrix4 | undefined; apart: number; under: boolean; keeps?: THREE.Plane; glass?: boolean; flips?: boolean }
 const parts: Part[] = [
   { form: 'v1', half: far, placed: placing, apart: 0, under: true },
   { form: 'v1', half: near, placed: () => undefined, apart: ordered.apart, under: false },
   { form: 'v2', half: feathered, placed: () => mirrored, apart: wing.apart, under: false, keeps: ownSide(1), glass: true, flips: true },
   { form: 'v2', half: feathered, placed: () => standing, apart: wing.apart, under: false, keeps: ownSide(-1), glass: true },
+  { form: 'v2 abstract', half: reduced, placed: () => mirrored, apart: wing.apart, under: false, keeps: ownSide(1), glass: true, flips: true },
+  { form: 'v2 abstract', half: reduced, placed: () => standing, apart: wing.apart, under: false, keeps: ownSide(-1), glass: true },
 ]
 let form: Part['form'] = 'v1'
 
@@ -709,7 +723,7 @@ let began = 0
 function set(open: number): void {
   slider.value = String(open)
   amount.value = `${Math.round(open * 100)}%`
-  bend.value = `${Math.round(near.leaf.span * (form === 'v2' ? 1 : open))}°`
+  bend.value = `${Math.round(parts.find((part) => part.form === form)!.half.leaf.span * (form === 'v1' ? open : 1))}°`
   shape(open)
 }
 slider.addEventListener('input', () => {
@@ -737,20 +751,29 @@ for (const name of ['eagle', 'owl'] as const) {
 const about = document.querySelector<HTMLElement>('#about')!
 const words = {
   v1: about.textContent ?? '',
-  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Every petal of both wings has its inner tip on one centre and turns about it by one even step, and is as long as it takes for its outer tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. It is drawn as thin sheets of light that show one another through, warm at the centre. It breathes a little when open, lights up and parts where you touch it, and a click sends a ring of light through it. Play fans it open from the top like a stack of cards, each petal growing as it goes, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',
+  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Every petal of both wings has its inner tip on one centre and turns about it by one even step, and is as long as it takes for its outer tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. It is drawn as thin sheets of light that show one another through, warm at the centre. It breathes a little when open, lights up and parts where you touch it, and a click sends a ring of light through it. Play fans it open from the top like a stack of cards, each petal growing as it goes, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',  'v2 abstract': 'V2, abstracted: the same wing and its mirror image brought down to what it takes to read them. Six petals a side, each one plain part with a point at the centre and a round outer end, standing clear of one another, so the gaps between them are part of the drawing and the eye closes the shield from their tips. Same centre, same even step, same glass and the same opening as V2.',
 }
-for (const name of ['v1', 'v2'] as const) {
-  document.querySelector<HTMLButtonElement>(`#${name}`)!.addEventListener('click', () => {
-    form = name
-    for (const other of ['v1', 'v2']) document.querySelector(`#${other}`)!.setAttribute('aria-pressed', String(other === name))
-    for (const { part, mesh, loop } of petals) mesh.visible = loop.visible = part.form === name
-    halo.visible = name === 'v2' && mono.getAttribute('aria-pressed') !== 'true'
-    about.textContent = words[name]
-    sun.position.copy(name === 'v2' ? new THREE.Vector3(0, 3, 8).transformDirection(facing.flat).multiplyScalar(8) : new THREE.Vector3(-3, -2, 8))
-    sky.position.copy(name === 'v2' ? new THREE.Vector3(0, 1, 0).transformDirection(facing.flat) : new THREE.Vector3(0, 1, 0))
-    set(Number(slider.value))
-  })
+/** Shows the chosen form: V1, V2, or V2 abstracted. */
+let abstracted = false
+function choose(version: 'v1' | 'v2'): void {
+  form = version === 'v1' ? 'v1' : abstracted ? 'v2 abstract' : 'v2'
+  const second = form !== 'v1'
+  for (const other of ['v1', 'v2']) document.querySelector(`#${other}`)!.setAttribute('aria-pressed', String(other === version))
+  abstract.setAttribute('aria-pressed', String(second && abstracted))
+  for (const { part, mesh, loop } of petals) mesh.visible = loop.visible = part.form === form
+  halo.visible = second && mono.getAttribute('aria-pressed') !== 'true'
+  about.textContent = words[form]
+  sun.position.copy(second ? new THREE.Vector3(0, 3, 8).transformDirection(facing.flat).multiplyScalar(8) : new THREE.Vector3(-3, -2, 8))
+  sky.position.copy(second ? new THREE.Vector3(0, 1, 0).transformDirection(facing.flat) : new THREE.Vector3(0, 1, 0))
+  set(Number(slider.value))
 }
+for (const name of ['v1', 'v2'] as const) document.querySelector<HTMLButtonElement>(`#${name}`)!.addEventListener('click', () => choose(name))
+/** Abstract on or off. It is a way of drawing the second form, so turning it on shows that form. */
+const abstract = document.querySelector<HTMLButtonElement>('#abstract')!
+abstract.addEventListener('click', () => {
+  abstracted = form === 'v1' ? true : !abstracted
+  choose('v2')
+})
 /** Monochrome on or off: one flat colour for every petal and no outlines, on a plain page; or the shaded, outlined form. */
 const mono = document.querySelector<HTMLButtonElement>('#mono')!
 mono.addEventListener('click', () => {
@@ -758,7 +781,7 @@ mono.addEventListener('click', () => {
   mono.setAttribute('aria-pressed', String(on))
   document.body.classList.toggle('mono', on)
   scene.background = new THREE.Color(on ? settings.mono.page : settings.page)
-  halo.visible = form === 'v2' && !on
+  halo.visible = form !== 'v1' && !on
   for (const { mesh, looks } of petals) {
     mesh.material = on ? looks.plain : looks.shaded
     looks.edge.visible = !on
@@ -810,7 +833,7 @@ renderer.setAnimationLoop((now) => {
     const whole = Math.min(opened(stroke, time - (stroke.spread * beat) / 2), 1)
     slider.value = String(whole)
     amount.value = `${Math.round(whole * 100)}%`
-    bend.value = `${Math.round(near.leaf.span * (form === 'v2' ? 1 : Math.min(opened(stroke, time - (stroke.spread / 2 + stroke.follow) * beat), 1)))}°`
+    bend.value = `${Math.round(parts.find((part) => part.form === form)!.half.leaf.span * (form === 'v1' ? Math.min(opened(stroke, time - (stroke.spread / 2 + stroke.follow) * beat), 1) : 1))}°`
     shape(whole, (place) => opened(stroke, time - place * stroke.spread * beat), opened(stroke, time - (stroke.spread / 2 + stroke.follow) * beat))
   }
   controls.update()
