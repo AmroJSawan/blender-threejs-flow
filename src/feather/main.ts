@@ -92,7 +92,15 @@ const mirror = { spin: 181.61838467467302, size: 1.9781534112123764, at: [-0.327
 const still = { wide: 1920, tall: 1792, around: 99.9298248473354, above: 55.60168951388847, away: 11.914145910200672, roll: 32.05525737691998, lens: 5719.121754916604, centre: [579.0678957842042, 1177.3113536210367] }
 const settings = {
   /** How much of the window the still's frame takes. */
-  fills: 0.86,
+  fills: 0.8,
+  /**
+   * The art's stance: how far the picture is turned from the reference's, anticlockwise (degrees). Only the eye rolls about
+   * its own line of sight, so nothing in the form changes. At 30° the gap between the two wings stands upright and the two
+   * sides are most alike (mirrored, they share 79% of their shape; 66% as the reference stands).
+   * Turned, the form stands taller, so the window is moved a little over it (in the still's pixels) to keep it in the middle.
+   */
+  turned: 30,
+  moved: [10, -75],
   /** Stations along each petal. */
   fine: 33,
   /** The first-guess opening: the stack's size when shut, and one play's opening and holding times (s). */
@@ -206,7 +214,7 @@ function stand(): void {
   const forward = camera.position.clone().negate().normalize()
   const across = forward.clone().cross(new THREE.Vector3(0, 0, 1)).normalize()
   const up = across.clone().cross(forward)
-  const roll = THREE.MathUtils.degToRad(still.roll)
+  const roll = THREE.MathUtils.degToRad(still.roll - settings.turned)
   camera.up.copy(up.multiplyScalar(Math.cos(roll)).addScaledVector(across, -Math.sin(roll)))
   camera.lookAt(0, 0, 0)
 }
@@ -223,9 +231,13 @@ function fit(): void {
   // The still's frame, fitted in the window; the window then shows this much of the still's picture, in its pixels.
   const scale = Math.min(wide / still.wide, tall / still.tall) * settings.fills
   const shown = [wide / scale, tall / scale]
-  const from = [still.wide / 2 - shown[0] / 2, still.tall / 2 - shown[1] / 2]
+  // The picture is turned about the eye's own centre, so the middle of the still's frame has moved: the window follows it.
+  const turn = THREE.MathUtils.degToRad(settings.turned)
+  const out = [still.wide / 2 - still.centre[0], still.tall / 2 - still.centre[1]]
+  const middle = [still.centre[0] + out[0] * Math.cos(turn) + out[1] * Math.sin(turn), still.centre[1] - out[0] * Math.sin(turn) + out[1] * Math.cos(turn)]
+  const from = [middle[0] + settings.moved[0] - shown[0] / 2, middle[1] + settings.moved[1] - shown[1] / 2]
   camera.setViewOffset(FRAME, FRAME, from[0] - (still.centre[0] - FRAME / 2), from[1] - (still.centre[1] - FRAME / 2), shown[0], shown[1])
-  Object.assign(reference.style, { left: `${-from[0] * scale}px`, top: `${-from[1] * scale}px`, width: `${still.wide * scale}px`, height: `${still.tall * scale}px` })
+  Object.assign(reference.style, { left: `${-from[0] * scale}px`, top: `${-from[1] * scale}px`, width: `${still.wide * scale}px`, height: `${still.tall * scale}px`, transformOrigin: `${still.centre[0] * scale}px ${still.centre[1] * scale}px`, transform: `rotate(${-settings.turned}deg)` })
 }
 window.addEventListener('resize', fit)
 fit()
