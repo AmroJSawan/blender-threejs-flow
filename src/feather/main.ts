@@ -222,7 +222,6 @@ function petal(half: Half, reached: number, open: number, curl: number, lift: nu
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-renderer.localClippingEnabled = true
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 const scene = new THREE.Scene()
 scene.background = new THREE.Color(settings.page)
@@ -314,16 +313,20 @@ function inside(across: number, up: number): boolean {
  * differ only in the way they point and in their length, which the shield sets. Neighbours overlap, so the wing reads
  * as one surface.
  * Its petals stand `apart` in depth, in clean order (see `ordered`).
- * Near the centre the petals of one wing would reach across the middle line into the other; each wing is drawn only on its
- * own side of that line (and a hair, `lap`, beyond it, so that no gap shows), which joins the two as one mirrored body.
+ *
+ * The pair is not shown as an exact mirror, which reads as stiff: it is drawn as if seen a little from one side
+ * (`turned`). The whole leans (`lean`, degrees); the wing nearer the eye is a little larger (`near`: across and up),
+ * and the further one narrower (`far`). The further wing stands wholly behind the nearer one (`behind`: how many times
+ * further from the eye, along the same lines of sight), so the nearer lies over it where they meet at the centre.
+ * The larger wing makes the pair heavier on its side, so the centre is moved a little the other way (`aside`).
+ * The wings' lengths are still set by the shield as for an exact mirror, so the tips keep to it only nearly.
  */
-const wing = { centre: -0.32, apart: 0.034, lap: 0.004 }
+const wing = { centre: -0.32, apart: 0.034, turned: { lean: 6, near: [1.08, 1.03], far: [0.78, 0.96], behind: 3, aside: 0.15 } }
 /**
  * The shield's own flat: across, up, and towards the eye. Its middle is where the middle of the window looks, and it faces
- * the eye square on from there, upright in the picture. The eye is then straight in front of the shield's middle line, so
- * a wing and its mirror image are seen as exact mirror images too. `side` is its across direction and `heart` its middle.
+ * the eye square on from there, upright in the picture. `heart` is its middle.
  */
-function upright(): { flat: THREE.Matrix4; away: number; side: THREE.Vector3; heart: THREE.Vector3 } {
+function upright(): { flat: THREE.Matrix4; away: number; heart: THREE.Vector3 } {
   camera.updateMatrixWorld()
   const seen = new THREE.Matrix4().extractRotation(camera.matrixWorld)
   const [across, down] = middle()
@@ -331,7 +334,7 @@ function upright(): { flat: THREE.Matrix4; away: number; side: THREE.Vector3; he
   const toEye = eye.clone().sub(heart)
   const forward = toEye.clone().normalize()
   const side = new THREE.Vector3(0, 1, 0).transformDirection(seen).cross(forward).normalize()
-  return { flat: new THREE.Matrix4().makeBasis(side, forward.clone().cross(side), forward).setPosition(heart), away: toEye.length(), side, heart }
+  return { flat: new THREE.Matrix4().makeBasis(side, forward.clone().cross(side), forward).setPosition(heart), away: toEye.length(), heart }
 }
 const facing = upright()
 const feathered: Half = {
@@ -378,26 +381,34 @@ const reduced: Half = {
   turn: 32,
   leaf: { ...feathered.leaf, blade: 0.135, tip: 0.5, end: 0.85, span: near.leaf.span * 0.6 },
 }
-/** Where the wing stands, and where its mirror image does: the same, with left and right changed over. */
-const standing = facing.flat.clone().multiply(new THREE.Matrix4().makeTranslation(0, wing.centre, 0))
-const mirrored = standing.clone().multiply(new THREE.Matrix4().makeScale(-1, 1, 1))
-/** The middle line as each wing keeps to it: the wing's own side of the plane through that line and the eye, and a hair beyond. */
-const ownSide = (sign: number): THREE.Plane => new THREE.Plane().setFromNormalAndCoplanarPoint(facing.side.clone().multiplyScalar(sign), facing.heart.clone().addScaledVector(facing.side, -sign * wing.lap))
+/**
+ * Where the nearer wing stands, and where the further one does: the mirror image, left and right changed over, each with
+ * its own size and both leaning alike. `mirroredFlat` is the further wing on the shield's own flat; `mirrored` is the
+ * same, set behind the nearer wing by enlarging it about the eye, which the eye cannot see.
+ */
+const leaning = facing.flat.clone().multiply(new THREE.Matrix4().makeTranslation(wing.turned.aside, wing.centre, 0)).multiply(new THREE.Matrix4().makeRotationZ(THREE.MathUtils.degToRad(wing.turned.lean)))
+const standing = leaning.clone().multiply(new THREE.Matrix4().makeScale(wing.turned.near[0], wing.turned.near[1], 1))
+const mirroredFlat = leaning.clone().multiply(new THREE.Matrix4().makeScale(-wing.turned.far[0], wing.turned.far[1], 1))
+const mirrored = new THREE.Matrix4()
+  .makeTranslation(eye.x, eye.y, eye.z)
+  .multiply(new THREE.Matrix4().makeScale(wing.turned.behind, wing.turned.behind, wing.turned.behind))
+  .multiply(new THREE.Matrix4().makeTranslation(-eye.x, -eye.y, -eye.z))
+  .multiply(mirroredFlat)
 
 /**
  * A form is made of parts, each a half with its place: where it is put when the form is `open` (nothing: where it is made),
  * how far its petals are set apart in depth to stand in clean order (see `ordered`; 0: not at all), whether, shut,
- * its stack lies under the first half's, if it is drawn on one side of a plane only, that plane, whether it has the glass look,
- * and whether it is a mirror image (left and right changed over).
+ * its stack lies under the first half's, whether it has the glass look, and, for a part that answers a touch, where
+ * it lies on the shield's flat as the eye sees it (which for a part set behind is not where it is put).
  */
-type Part = { form: 'v1' | 'v2' | 'v2 abstract'; half: Half; placed: (open: number) => THREE.Matrix4 | undefined; apart: number; under: boolean; keeps?: THREE.Plane; glass?: boolean; flips?: boolean }
+type Part = { form: 'v1' | 'v2' | 'v2 abstract'; half: Half; placed: (open: number) => THREE.Matrix4 | undefined; apart: number; under: boolean; glass?: boolean; seen?: THREE.Matrix4 }
 const parts: Part[] = [
   { form: 'v1', half: far, placed: placing, apart: 0, under: true },
   { form: 'v1', half: near, placed: () => undefined, apart: ordered.apart, under: false },
-  { form: 'v2', half: feathered, placed: () => mirrored, apart: wing.apart, under: false, keeps: ownSide(1), glass: true, flips: true },
-  { form: 'v2', half: feathered, placed: () => standing, apart: wing.apart, under: false, keeps: ownSide(-1), glass: true },
-  { form: 'v2 abstract', half: reduced, placed: () => mirrored, apart: wing.apart, under: false, keeps: ownSide(1), glass: true, flips: true },
-  { form: 'v2 abstract', half: reduced, placed: () => standing, apart: wing.apart, under: false, keeps: ownSide(-1), glass: true },
+  { form: 'v2', half: feathered, placed: () => mirrored, apart: wing.apart, under: false, glass: true, seen: mirroredFlat },
+  { form: 'v2', half: feathered, placed: () => standing, apart: wing.apart, under: false, glass: true, seen: standing },
+  { form: 'v2 abstract', half: reduced, placed: () => mirrored, apart: wing.apart, under: false, glass: true, seen: mirroredFlat },
+  { form: 'v2 abstract', half: reduced, placed: () => standing, apart: wing.apart, under: false, glass: true, seen: standing },
 ]
 let form: Part['form'] = 'v1'
 
@@ -414,13 +425,13 @@ const passing = {
   toward: { value: new THREE.Vector3().setFromMatrixColumn(facing.flat, 2) },
   heartAt: { value: facing.heart },
   // the fan's centre on the flat; where the flat is touched, and how much (0 … 1); and the seconds since the last click
-  hub: { value: new THREE.Vector3(0, wing.centre, 0).applyMatrix4(facing.flat) },
+  hub: { value: new THREE.Vector3(wing.turned.aside, wing.centre, 0).applyMatrix4(facing.flat) },
   touch: { value: new THREE.Vector3() },
   touched: { value: 0 },
   rung: { value: 99 },
 }
-/** The glass look for one part: a sheet of light, cut off at the part's plane if it keeps to one side of one. */
-function glass(keeps?: THREE.Plane): THREE.ShaderMaterial {
+/** The glass look: a sheet of light. */
+function glass(): THREE.ShaderMaterial {
   const look = settings.glass
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -434,7 +445,6 @@ function glass(keeps?: THREE.Plane): THREE.ShaderMaterial {
       answers: { value: new THREE.Vector2(look.touch, look.ring) },
     },
     vertexShader: /* glsl */ `
-      #include <clipping_planes_pars_vertex>
       attribute float order;
       attribute float grown;
       uniform vec3 eyeAt;
@@ -453,12 +463,9 @@ function glass(keeps?: THREE.Plane): THREE.ShaderMaterial {
         // The same point as the eye sees it on the shield's flat, whatever its depth.
         vec3 sight = position - eyeAt;
         onFlat = eyeAt + sight * (dot(heartAt - eyeAt, toward) / dot(sight, toward));
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        #include <clipping_planes_vertex>
-        gl_Position = projectionMatrix * mvPosition;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      #include <clipping_planes_pars_fragment>
       uniform float time;
       uniform vec3 heart;
       uniform vec3 body;
@@ -477,7 +484,6 @@ function glass(keeps?: THREE.Plane): THREE.ShaderMaterial {
       varying float grew;
       varying vec3 onFlat;
       void main() {
-        #include <clipping_planes_fragment>
         float inward = at.y;                       // 0 at the outer tip, 1 at the centre
         float edge = abs(at.x * 2.0 - 1.0);        // 0 down the middle of the petal, 1 at its edges
         // Tinted at the tip, pearl along the length, warm at the centre.
@@ -503,8 +509,6 @@ function glass(keeps?: THREE.Plane): THREE.ShaderMaterial {
     side: THREE.DoubleSide,
     transparent: true,
     depthWrite: false,
-    clipping: true,
-    clippingPlanes: keeps ? [keeps] : [],
   })
 }
 /** The soft light behind the glass form's centre: wide and low, warm in the middle and cooler outward, slowly rising and falling. */
@@ -542,17 +546,17 @@ halo.matrix.copy(standing).multiply(new THREE.Matrix4().makeTranslation(0, 0.25,
 halo.renderOrder = -1
 halo.visible = false
 scene.add(halo)
+const glassy = glass()
+const faint = Object.assign(outline.clone(), { transparent: true, opacity: 0.22 })
 const stations = 2 * settings.fine - 1
 const faces: number[] = []
 for (let i = 0; i < stations - 1; i++) faces.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2)
 const petals = parts.flatMap((part, layer) => {
   const half = part.half
-  // A part that keeps to one side of a plane has its own copies of the three looks, cut off at that plane.
-  const kept = <Look extends THREE.Material>(look: Look): Look => (part.keeps ? Object.assign(look.clone(), { clippingPlanes: [part.keeps] }) : look)
   // The glass look has no drawn outline of its own to speak of: its edge is the light at the sheet's rim.
   const looks = part.glass
-    ? { shaded: glass(part.keeps), plain: kept(flat), edge: Object.assign(kept(outline), { transparent: true, opacity: 0.22 }) }
-    : { shaded: kept(sheet), plain: kept(flat), edge: kept(outline) }
+    ? { shaded: glassy, plain: flat, edge: faint }
+    : { shaded: sheet, plain: flat, edge: outline }
   const count = half.last - half.first
   const turned = (index: number): number => THREE.MathUtils.degToRad(half.turn0 + half.turn * index)
   const long = (index: number): number => (half.reach ? half.reach(turned(index)) : half.grow ** index)
@@ -633,13 +637,12 @@ function opened(stroke: Stroke, time: number): number {
 }
 /** Where a part is touched, in its own half's flat: the direction of the touch from the centre (degrees), and how much it counts (0 … 1). */
 function touching(part: Part): { way: number; much: number } {
-  const at = passing.touch.value.clone().applyMatrix4(facing.flat.clone().invert())
-  const across = part.flips ? -at.x : at.x
-  const up = at.y - wing.centre
-  const out = Math.hypot(across, up)
+  if (!part.seen) return { way: 0, much: 0 }
+  const at = passing.touch.value.clone().applyMatrix4(part.seen.clone().invert())
+  const out = Math.hypot(at.x, at.y)
   // A touch right at the centre, or well outside the form, parts nothing.
   const reach = THREE.MathUtils.smoothstep(out, 0.2, 0.7) * (1 - THREE.MathUtils.smoothstep(out, 2.3, 3))
-  return { way: THREE.MathUtils.radToDeg(Math.atan2(up, across)), much: passing.touched.value * reach }
+  return { way: THREE.MathUtils.radToDeg(Math.atan2(at.y, at.x)), much: passing.touched.value * reach }
 }
 /**
  * Rebuilds every petal. `whole` is how open the form is and `curl` how far the petals' own bend has come. `openAt` gives how
@@ -656,7 +659,6 @@ function shape(whole: number, openAt: (place: number) => number = () => whole, c
     // How far along its series each petal has come. The gaps between neighbours open one after another, and a petal's place is
     // the sum of the gaps before it: a gap can only open, so no petal ever passes its neighbour, whatever the timing.
     const count = half.last - half.first
-    // A half that only fans keeps every gap between shut and open; the others may swing a little past open.
     // A half that only fans keeps every gap between shut and open, but for a share of the swing past open if it settles
     // like a spring; the others swing as the stroke has it.
     const gap = (place: number): number => {
@@ -751,7 +753,7 @@ for (const name of ['eagle', 'owl'] as const) {
 const about = document.querySelector<HTMLElement>('#about')!
 const words = {
   v1: about.textContent ?? '',
-  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Every petal of both wings has its inner tip on one centre and turns about it by one even step, and is as long as it takes for its outer tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. It is drawn as thin sheets of light that show one another through, warm at the centre. It breathes a little when open, lights up and parts where you touch it, and a click sends a ring of light through it. Play fans it open from the top like a stack of cards, each petal growing as it goes, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',  'v2 abstract': 'V2, abstracted: the same wing and its mirror image brought down to what it takes to read them. Six petals a side, each one plain part with a point at the centre and a round outer end, standing clear of one another, so the gaps between them are part of the drawing and the eye closes the shield from their tips. Same centre, same even step, same glass and the same opening as V2.',
+  v2: 'V2: one wing of that same leaf and its mirror image, drawn as if seen a little from one side, so the nearer wing is larger and lies over the further one. Every petal of both wings has its inner tip on one centre and turns about it by one even step, and is as long as it takes for its outer tip to end on an unseen boundary shaped like a shield, so the tips trace the shield, very nearly. It is drawn as thin sheets of light that show one another through, warm at the centre. It breathes a little when open, lights up and parts where you touch it, and a click sends a ring of light through it. Play fans it open from the top like a stack of cards, each petal growing as it goes, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',  'v2 abstract': 'V2, abstracted: the same wing and its mirror image brought down to what it takes to read them. Six petals a side, each one plain part with a point at the centre and a round outer end, standing clear of one another, so the gaps between them are part of the drawing and the eye closes the shield from their tips. Same centre, same even step, same glass and the same opening as V2.',
 }
 /** Shows the chosen form: V1, V2, or V2 abstracted. */
 let abstracted = false
