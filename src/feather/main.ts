@@ -48,6 +48,12 @@ type Half = {
   leaf: Leaf
   /** If given, a petal's length is not set by the series' growth: it is as long as this says for the direction it points in (radians). */
   reach?: (angle: number) => number
+  /**
+   * If set, the half opens as a stack of cards fanned out, and nothing more: each petal only turns about the axis to its
+   * place, one after another. Its size, its bend and curve, its lift and its face are all through as they are when open,
+   * and it does not swing past its place.
+   */
+  fans?: boolean
 }
 /**
  * The first half. Its numbers are fitted to the reference's open pose: to the eight petals marked on it, to its outer
@@ -310,6 +316,7 @@ const feathered: Half = {
   // The first half's leaf, but ending at the centre: its round side is left out, so its inner end is a tip on the axis;
   // and it is fullest nearer that end, as a feather is.
   leaf: { ...near.leaf, head: 0.001, end: 0.2 },
+  fans: true,
   reach: (angle) => {
     // The petal's tip stands off the flat, towards the eye, so it is seen a little further out than it is: the length
     // is found by trying, until the tip as seen just touches the boundary.
@@ -445,20 +452,22 @@ function shape(whole: number, openAt: (place: number) => number = () => whole, c
     // How far along its series each petal has come. The gaps between neighbours open one after another, and a petal's place is
     // the sum of the gaps before it: a gap can only open, so no petal ever passes its neighbour, whatever the timing.
     const count = half.last - half.first
-    let at = half.first * openAt(0)
+    // A half that only fans keeps every gap between shut and open; the others may swing a little past open.
+    const gap = (place: number): number => (half.fans ? THREE.MathUtils.clamp(openAt(place / count), 0, 1) : openAt(place / count))
+    let at = half.first * gap(0)
     for (const { part: its, index, place, behind, body, rim } of petals) {
       if (its !== part) continue
-      if (place > 0) at += openAt(place / count)
-      const open = openAt(place / count)
+      if (place > 0) at += gap(place)
+      const open = gap(place)
       // Shut, all the petals lie in one close stack, the mirrored half's under the first half's; each takes its own step
       // along the axis only as it opens.
       const lift = half.rise * at + settings.stacked * (part.under ? -(place + 1) : index) * (1 - open)
-      const { left, right } = petal(half, at, whole, curl, lift)
+      const { left, right } = half.fans ? petal(half, at, 1, 1, lift) : petal(half, at, whole, curl, lift)
       for (const point of [...left, ...right]) {
         if (placed) point.applyMatrix4(placed)
         // The petals stand in order of depth: each is brought towards the eye along its lines of sight, by the lengths
         // of the later petals behind it (see `ordered`).
-        if (part.apart) point.sub(eye).multiplyScalar(1 - part.apart * behind * share).add(eye)
+        if (part.apart) point.sub(eye).multiplyScalar(1 - part.apart * behind * (half.fans ? 1 : share)).add(eye)
       }
       const sides = body.getAttribute('position') as THREE.BufferAttribute
       const edge = rim.getAttribute('position') as THREE.BufferAttribute
@@ -486,7 +495,7 @@ let began = 0
 function set(open: number): void {
   slider.value = String(open)
   amount.value = `${Math.round(open * 100)}%`
-  bend.value = `${Math.round(near.leaf.span * open)}°`
+  bend.value = `${Math.round(near.leaf.span * (form === 'v2' ? 1 : open))}°`
   shape(open)
 }
 slider.addEventListener('input', () => {
@@ -514,7 +523,7 @@ for (const name of ['eagle', 'owl'] as const) {
 const about = document.querySelector<HTMLElement>('#about')!
 const words = {
   v1: about.textContent ?? '',
-  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Every petal of both wings has its inner tip on one centre and turns about it, and is as long as it takes for its outer tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. Shapes only. Play opens it as a wing stroke, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',
+  v2: 'V2: one wing of that same leaf and its exact mirror image, face on. Every petal of both wings has its inner tip on one centre and turns about it, and is as long as it takes for its outer tip to end on an unseen boundary shaped like a shield, so the tips trace the shield. Shapes only. Play fans it open like a stack of cards, petal after petal, at an eagle\u2019s or an owl\u2019s pace, six times slower than life.',
 }
 for (const name of ['v1', 'v2'] as const) {
   document.querySelector<HTMLButtonElement>(`#${name}`)!.addEventListener('click', () => {
@@ -565,7 +574,7 @@ renderer.setAnimationLoop((now) => {
     const whole = Math.min(opened(stroke, time - (stroke.spread * beat) / 2), 1)
     slider.value = String(whole)
     amount.value = `${Math.round(whole * 100)}%`
-    bend.value = `${Math.round(near.leaf.span * Math.min(opened(stroke, time - (stroke.spread / 2 + stroke.follow) * beat), 1))}°`
+    bend.value = `${Math.round(near.leaf.span * (form === 'v2' ? 1 : Math.min(opened(stroke, time - (stroke.spread / 2 + stroke.follow) * beat), 1)))}°`
     shape(whole, (place) => opened(stroke, time - place * stroke.spread * beat), opened(stroke, time - (stroke.spread / 2 + stroke.follow) * beat))
   }
   controls.update()
