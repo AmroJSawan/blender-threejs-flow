@@ -61,6 +61,17 @@ const near: Half = {
   leaf: { head: 0.7015864484485795, bend: -41.30343979716103, liftTip: 25.76710190061517, liftHead: 20.805329964457254, blade: 0.16578505843331126, tip: 0.5109554289840152, end: 0.4916957337358929, span: 95.97325876791137, side: 1 },
 }
 /**
+ * The first half's petals in order of depth. As fitted, their sheets cut through one another and lie the wrong way round:
+ * a larger petal's sheet stands in front of a smaller one's in places, though the smaller is the one drawn on top. So each
+ * petal is brought nearer to the reference's eye along its own lines of sight, which changes nothing in the reference
+ * view: nearer than the next larger petal by `apart` times its own size, as a share of its distance from the eye. That is
+ * the least that puts every pair in clean order when the form is open (found in the blender-side study); turned to the
+ * side, the set is then a stack about 3 units deep.
+ * The spacing is all there once the form is `by` open, and is half as much again (`mid`) half-way through the opening,
+ * where the petals need more room to stay in order.
+ */
+const ordered = { apart: 0.025, by: 0.1, mid: 0.5 }
+/**
  * The second half: the first half's own leaf, mirrored, running the other way round. Only the run of its series and where it
  * sits are its own, fitted so that its blades land on the reference's other wing (tips about 23 px off on the 1920-wide still).
  * Each of its petals is shown from the tip to just past the place where they all meet, which is held behind the first half.
@@ -183,10 +194,15 @@ scene.add(sun)
 /** The still's camera. Its picture is wider than the window shows, and its centre is off the middle, so the window looks through a part of it. */
 const FRAME = 4000
 const camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(FRAME / 2 / still.lens)), 1, 0.1, 100)
-function stand(): void {
+/** Where the reference's eye stands. */
+function standpoint(): THREE.Vector3 {
   const around = THREE.MathUtils.degToRad(still.around)
   const above = THREE.MathUtils.degToRad(still.above)
-  camera.position.set(Math.cos(above) * Math.cos(around), Math.cos(above) * Math.sin(around), Math.sin(above)).multiplyScalar(still.away)
+  return new THREE.Vector3(Math.cos(above) * Math.cos(around), Math.cos(above) * Math.sin(around), Math.sin(above)).multiplyScalar(still.away)
+}
+const eye = standpoint()
+function stand(): void {
+  camera.position.copy(eye)
   const forward = camera.position.clone().negate().normalize()
   const across = forward.clone().cross(new THREE.Vector3(0, 0, 1)).normalize()
   const up = across.clone().cross(forward)
@@ -312,6 +328,15 @@ function shape(whole: number, openAt: (place: number) => number = () => whole, c
     const lift = half.rise * at + settings.stacked * (mirrored ? -(place + 1) : index) * (1 - open)
     const { left, right } = petal(half, at, whole, curl, lift)
     if (mirrored) for (const point of [...left, ...right]) point.applyMatrix4(placed)
+    else {
+      // The first half's petals stand in order of depth: each is brought towards the eye along its lines of sight, by
+      // the sizes of all the larger petals between it and the last (see `ordered`).
+      const sizes = (to: number): number => (half.grow ** to - 1) / (half.grow - 1)
+      const opening = THREE.MathUtils.clamp(whole, 0, 1)
+      const share = Math.min(opening / ordered.by, 1) * (1 + ordered.mid * 4 * opening * (1 - opening))
+      const nearer = ordered.apart * (sizes(half.last) - sizes(index)) * share
+      for (const point of [...left, ...right]) point.sub(eye).multiplyScalar(1 - nearer).add(eye)
+    }
     const sides = body.getAttribute('position') as THREE.BufferAttribute
     const edge = rim.getAttribute('position') as THREE.BufferAttribute
     left.forEach((point, i) => {
