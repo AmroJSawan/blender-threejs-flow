@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aurora light · uneven light inside an edge</title>
+    <meta name="description" content="One shader that draws only light: a band of colour inside the edge of whatever it lies on, deep in some places and thin in others." />
+  </head>
+  <body class="aurora-page">
+    <!-- Every element with data-look gets its light from the shader. data-behind puts the light under what the element holds; without it the light lies on top. -->
+    <section class="fold" data-look="ground" data-words="Page ground" data-behind>
+      <header><a href="./">← Lab</a><span>Aurora light</span></header>
+      <div class="words">
+        <p class="label">Uneven edge light</p>
+        <h1>Light that lies inside an edge: deep in some places, thin in others.</h1>
+        <p class="lede">One shader draws every light on this page, and it draws only light. Nothing here is a picture. It is the same shader, with the same numbers, that draws this light in Figma. Pick any light to change its settings.</p>
+      </div>
+    </section>
+    <main>
+      <section>
+        <div class="about">
+          <h2>On a card</h2>
+          <p>The light lies over the card, inside its edge. Every card has its own seed and direction, so no two are alike.</p>
+        </div>
+        <ul class="cards">
+          <li><div class="card" data-look="card" data-words="Card 1" data-n="0"></div><p>Seed 12 · 143°</p></li>
+          <li><div class="card" data-look="card" data-words="Card 2" data-n="1"></div><p>Seed 19 · 190°</p></li>
+          <li><div class="card" data-look="card" data-words="Card 3" data-n="2"></div><p>Seed 26 · 237°</p></li>
+          <li><div class="card" data-look="card" data-words="Card 4" data-n="3"></div><p>Seed 33 · 284°</p></li>
+          <li><div class="card" data-look="card" data-words="Card 5" data-n="4"></div><p>Seed 40 · 331°</p></li>
+        </ul>
+      </section>
+      <section>
+        <div class="about">
+          <h2>On a filled panel</h2>
+          <p>Given a fill of its own, the same shader lights that fill. On black it glows out of the dark. On Cloud, with its surface set to Cloud, it turns pale and quiet.</p>
+        </div>
+        <div class="panels">
+          <div class="panel dark" data-look="dark" data-words="Dark panel" data-behind><p>Black surface, on a fill of #242422</p></div>
+          <div class="panel" data-look="cloud" data-words="Cloud panel" data-behind><p>Cloud surface, on a fill of #F2F1ED</p></div>
+        </div>
+      </section>
+    </main>
+    <aside id="dials" aria-label="Settings of the chosen light"></aside>
+    <div id="message" hidden></div>
+    <script type="module" src="/src/aurora/main.ts"></script>
+  </body>
+</html>
