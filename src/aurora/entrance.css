@@ -1,0 +1,30 @@
+/* Aurora light, expression 01: one stage the size of the window, the light coming in around its words. */
+.aurora-page.entrance { overflow: hidden; }
+.aurora-page .stage { position: relative; overflow: hidden; height: 100vh; min-height: 0; cursor: crosshair; transition: background-color 0.4s, color 0.4s; }
+.aurora-page .stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.aurora-page .stage > canvas.over { mix-blend-mode: plus-lighter; }
+.aurora-page .stage > :not(canvas) { position: relative; }
+.aurora-page .stage .words { padding-bottom: 150px; pointer-events: none; }
+.aurora-page .stage.black { --quiet: rgba(242, 241, 237, 0.62); background: var(--ink); color: var(--cloud); }
+
+/* Where the light was let in: a small ring that fades. */
+.aurora-page .stage .mark { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 1.5px solid currentColor; pointer-events: none; animation: mark 1.2s ease-out forwards; }
+@keyframes mark { from { opacity: 0.7; transform: scale(0.6); } to { opacity: 0; transform: scale(2.6); } }
+
+/* The button the light arrives at. It works from the first moment. */
+.aurora-page .stage .action { margin-top: 28px; }
+.aurora-page .stage .action button { pointer-events: auto; border: 0; height: 46px; padding: 0 22px; border-radius: 999px; font: inherit; font-weight: 500; background: var(--ink); color: var(--cloud); cursor: pointer; }
+.aurora-page .stage.black .action button { background: var(--cloud); color: var(--ink); }
+.aurora-page .stage .action button:focus-visible { outline: 1.5px solid currentColor; outline-offset: 3px; }
+
+/* The words answer the light: the supporting line and the button are a little held back until the fronts meet, then
+   come to full strength, the button a moment after the line. Only their strength changes; nothing moves. */
+.aurora-page .stage .lede, .aurora-page .stage .action { opacity: 0.55; }
+.aurora-page .stage.met .lede, .aurora-page .stage.met .action { opacity: 1; transition: opacity 0.3s cubic-bezier(0.23, 1, 0.32, 1); }
+.aurora-page .stage.met .action { transition-delay: 0.04s; }
+
+/* Reduced motion: the light does not travel. It fades up where it stands. */
+.aurora-page .stage.fading > canvas { animation: fade var(--fade) cubic-bezier(0.37, 0, 0.63, 1) both; }
+@keyframes fade { from { opacity: 0; } }
+
+.aurora-page #dials .surface button { white-space: nowrap; }

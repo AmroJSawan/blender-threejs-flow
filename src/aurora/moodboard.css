@@ -1,0 +1,33 @@
+/* The motion moodboard: a grid of tiles, each a plinth holding one shape that carries the light, with its settings under it. */
+.aurora-page.board { --plinth: #e7e5df; }
+.aurora-page .top { display: flex; justify-content: space-between; padding: 26px 30px; font-weight: 500; font-size: 15px; }
+.aurora-page .top a { color: inherit; text-decoration: none; }
+.aurora-page .intro { max-width: 760px; margin: 0 auto; padding: 26px 30px 44px; text-align: center; }
+.aurora-page .intro h1 { font-size: clamp(30px, 4vw, 48px); }
+.aurora-page .intro .action { margin-top: 24px; }
+.aurora-page .intro .action button { border: 0; height: 42px; padding: 0 20px; border-radius: 999px; font: inherit; font-weight: 500; background: var(--ink); color: var(--cloud); cursor: pointer; }
+.aurora-page .intro .action button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; }
+
+.aurora-page #tiles { max-width: 1240px; margin: 0 auto; padding: 0 30px 90px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px 22px; }
+.aurora-page .tile { margin: 0; }
+.aurora-page .plinth { aspect-ratio: 4 / 3; display: grid; place-items: center; border-radius: 10px; background: var(--plinth); }
+
+/* The shape that carries the light. Its corner radius is set from the same number the shader is given. */
+.aurora-page .shape { position: relative; overflow: hidden; background: var(--cloud); cursor: crosshair; outline: 0 solid var(--ink); outline-offset: 4px; }
+.aurora-page .shape.black { background: var(--ink); }
+.aurora-page .shape:focus-visible { outline-width: 1.5px; }
+.aurora-page .shape > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.aurora-page .shape > canvas.over { mix-blend-mode: plus-lighter; }
+.aurora-page .shape.wide { width: 84%; aspect-ratio: 16 / 10; }
+.aurora-page .shape.card { width: 50%; aspect-ratio: 3 / 4; }
+.aurora-page .shape.circle { width: 56%; aspect-ratio: 1; }
+.aurora-page .shape.pill { width: 78%; aspect-ratio: 16 / 5; }
+.aurora-page .shape.phone { width: 34%; aspect-ratio: 9 / 18; }
+.aurora-page .shape.squircle { width: 54%; aspect-ratio: 1; }
+.aurora-page .shape.banner { width: 88%; aspect-ratio: 4 / 1; }
+
+.aurora-page .tile figcaption { margin-top: 12px; font-size: 13px; line-height: 1.45; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.aurora-page .tile figcaption strong { display: block; font-size: 15px; font-weight: 500; color: var(--ink); }
+
+@media (max-width: 1000px) { .aurora-page #tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .aurora-page #tiles { grid-template-columns: 1fr; } }

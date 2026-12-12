@@ -8,6 +8,12 @@
  * - Figma takes the result as colour already multiplied by its cover, and the light is allowed to be brighter than its cover.
  *   A web page cannot show that in one picture, so it is drawn as two: the part that fits under the cover (laid on as usual)
  *   and what is left over (added on top as pure light). Together they give the same picture.
+ *
+ * Two things here are not in Figma. Both leave a rectangle's standing light as Figma draws it:
+ * - an entrance (see Entrance): the light coming in, in one of two ways;
+ * - rounded shapes (see Look.round): the light following a rounded edge, from a rectangle to a circle or a pill.
+ * Since they were added, a rectangle's standing light is no longer the first version of this file to the last digit: in a
+ * few pixels in a hundred thousand it is one level in 255 away, because the graphics compiler now orders its sums differently.
  */
 
 /** One light: the shader's own settings, named as in Figma, and the fill of the layer it lies on. */
@@ -26,6 +32,55 @@ export type Look = {
   speed: number
   /** The layer's own fill as #rrggbb, or null for a see-through layer, which is what leaves only the light. */
   fill: string | null
+  /**
+   * How round the layer's corners are, 0 to 1: 0 is a rectangle, 1 rounds the shorter side into a half circle (so a square
+   * becomes a circle and a wide box a pill). Figma's shader knows only the rectangle; left out or 0, the light is Figma's
+   * to the number. Above 0 the light follows the rounded edge. Round the element itself to match, with CSS.
+   */
+  round?: number
+}
+
+/**
+ * The light coming in. Figma's shader does not have this. There are two ways in, and with either, once the light has
+ * arrived the picture is the Figma light again, to the number: draw it without an entrance from then on.
+ */
+export type Entrance = Spread | Arms
+
+/** The first way in: the light spreads outward from one point, on one clock. */
+export type Spread = {
+  kind: 'spread'
+  /** Where the light comes in, as fractions of the layer's width and height from its top left. It may lie outside the layer. */
+  x: number
+  y: number
+  /** How far the light has spread, 0 (not yet in) to 1 (arrived everywhere). */
+  travel: number
+  /** How strong the front of the light is, 0 to 1: at the front it reaches deeper, and is warmer and brighter. */
+  surge: number
+}
+
+/**
+ * The second way in: the light gathers at the edge point nearest (x, y), and two arms run round the edge from there, one
+ * each way, to meet at the edge point nearest (toX, toY). Each arm is paced to its own length, so both arrive together.
+ * The shader keeps separate time for each thing that changes:
+ * - the fronts travel as a spring with no bounce, fastest early and landing softly;
+ * - the front is as warm, bright and deep as it is fast, and at each place it rises quickly and fades slowly;
+ * - the standing light comes up at each place after the front has passed, and never goes above its standing level;
+ * - the colour relaxes from warm to its own last of all.
+ */
+export type Arms = {
+  kind: 'arms'
+  x: number
+  y: number
+  toX: number
+  toY: number
+  /** Seconds since the light started to come in. */
+  since: number
+  /** Seconds the fronts take to travel. Brightness and colour settle for about two seconds more. */
+  seconds: number
+  /** How strong the front is, 0 to 1: how much warmer and deeper than the standing light. At 0 the light only arrives. */
+  strong: number
+  /** How much deeper than the standing light the front reaches at its fastest and strongest: 0.5 is half as deep again. */
+  deeper: number
 }
 
 const vertex = `#version 300 es
@@ -39,9 +94,13 @@ uniform vec4 ua; // width, height, time in seconds, energy
 uniform vec4 ub; // dark surface, edge depth, soften size as a fraction of height, melt strength
 uniform vec4 uc; // seed x, seed y, direction in radians, speed
 uniform vec4 fill; // the layer under the light, colour multiplied by cover
-uniform int part; // 1: the part that fits under its cover. 2: the light left over.
+uniform int how; // the entrance: 0 none (the light stands), 1 spread from a point, 2 two arms round the edge
+uniform vec4 ud; // where the light comes in (x, y as fractions, y down); then, for 1: how far it has spread and the strength of its front; for 2: where the arms meet (x, y)
+uniform vec4 ue; // for 2: seconds since the light started, seconds the fronts take, how strong the front is, how much deeper it reaches
+uniform vec4 uf; // the layer's shape: the radius of its corners in heights (0 is the rectangle Figma draws)
 in vec2 uv;
-out vec4 o;
+layout(location = 0) out vec4 o;  // the part of the light that fits under its cover
+layout(location = 1) out vec4 o2; // the light left over
 
 // Simplex noise (Ashima Arts / Ian McEwan, MIT).
 vec3 m289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -163,6 +222,55 @@ float cover(vec4 s, float dark) {
   return mix(onLight, onDark, dark) * s.a;
 }
 
+// A step from 0 to 1 between a and b that starts and ends with no slope and no bend (smoothstep still has a bend at its
+// ends, and the eye draws a faint line wherever the bend of a gradient changes abruptly).
+float ease(float a, float b, float x) {
+  float t = clamp((x - a) / (b - a), 0.0, 1.0);
+  return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
+
+// The light's strength on a rounded shape, at a place that is inward from the nearest edge and second from the next
+// nearest side, for a band of width w. It is a mix of two sums, by how round the shape is. On a rectangle (round 0) it is
+// Figma's own, 1 - (1 - e^(-ex/w)) (1 - e^(-ey/w)), in which both sides count, written here by nearest and next. On a
+// circle or a pill (round 1) only the nearer counts, taken as a smooth greater-of-two, so the light is as round as the
+// shape. Neither sum minds which of the two is called nearest, so neither creases where the two sides are equally near.
+float band(float inward, float second, float roundness, float w) {
+  float a = exp(-max(inward, 0.0) / w);
+  float b = exp(-max(second, 0.0) / w);
+  float a4 = a * a * a * a;
+  float b4 = b * b * b * b;
+  return mix(a + b * (1.0 - a), pow(a4 * a4 + b4 * b4, 0.125), roundness);
+}
+
+// The point of the shape's edge nearest to p. The shape is the layer's rectangle with its corners rounded by rho.
+vec2 toEdge(vec2 p, vec2 hs, float rho) {
+  vec2 side = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+  vec2 a = abs(p);
+  vec2 q = a - (hs - rho);
+  if (q.x > 0.0 && q.y > 0.0) return side * (hs - rho + rho * normalize(q));
+  a = min(a, hs);
+  vec2 gap = hs - a;
+  if (gap.x < gap.y) a.x = hs.x; else a.y = hs.y;
+  return side * a;
+}
+
+// How far round the edge a place lies: clockwise from the top left corner, in heights. Along the two longer sides it is
+// the place's own position along the side. Round each corner, and so along the whole of the two shorter sides, it turns
+// like the hand of a clock about a point inside the layer, so a front crossing a corner sweeps round it without a crease.
+float along(vec2 q, vec2 hs) {
+  float r = min(hs.x, hs.y);
+  vec2 d = max(hs - abs(q), vec2(0.0));
+  float wide = 2.0 * hs.x;
+  float tall = 2.0 * hs.y;
+  bool right = q.x > 0.0;
+  bool top = q.y > 0.0;
+  float corner = top ? (right ? wide : 2.0 * wide + 2.0 * tall) : (right ? wide + tall : 2.0 * wide + tall);
+  float turn = top == right ? 1.0 : -1.0;
+  // Distance past the corner: below zero on the top or bottom side, above zero on the left or right side.
+  float past = d.x >= r ? -d.x : d.y >= r ? d.y : r * (atan(r - d.x, r - d.y) / 0.7854 - 1.0);
+  return mod(corner + turn * past, 2.0 * wide + 2.0 * tall);
+}
+
 void main() {
   vec2 res = ua.xy;
   float time = ua.z;
@@ -176,12 +284,147 @@ void main() {
   // Where the light is: held to the edge, uneven, slowly drifting. The centre stays clear.
   float ex = asp * 0.5 - abs(c.x);
   float ey = 0.5 - abs(c.y);
+  // A rounded shape (not in Figma). In its corners the light is measured from the rounded edge. The eye draws a line
+  // wherever a gradient bends abruptly, so every measure here joins its neighbour with the same slope:
+  // - Where the left and right (or top and bottom) sides are equally near, down the middle of a narrow shape, the measure
+  //   to them is rounded off instead of meeting in a point.
+  // - In a corner, the measure to the next nearest side joins the measure outside the corner with the same slope, and
+  //   then stays level with the corner's radius.
+  // - How far in the light may reach is judged by a smooth lesser-of-two of the two measures.
+  float rho = uf.x;
+  float inward = min(ex, ey);
+  float second = max(ex, ey);
+  float reach = inward;
+  float roundness = 0.0;
+  if (rho > 0.0) {
+    vec2 box = vec2(asp * 0.5, 0.5);
+    vec2 soft = max(min(0.3 * box, box - rho), vec2(0.0001));
+    vec2 near = 1.0 - clamp(abs(c) / soft, 0.0, 1.0);
+    vec2 sides = box - abs(c) - 0.5 * soft * near * near;
+    inward = min(sides.x, sides.y);
+    second = max(sides.x, sides.y);
+    vec2 q = abs(c) - (box - rho);
+    if (q.x > 0.0 && q.y > 0.0) {
+      float p = q.x * q.y / (q.x + q.y);
+      inward = rho - length(q);
+      second = rho - p + 4.0 * p * p / (q.x + q.y);
+    }
+    reach = -0.03 * log(exp(-inward / 0.03) + exp(-second / 0.03));
+    roundness = rho / min(box.x, box.y);
+  }
   float n1 = flow(c * 1.05 + vec2(t * 0.9, 0.3) + uc.yx, t);
-  float w = mix(0.05, 0.17, depth) * (0.35 + 1.10 * n1);
-  float al = 1.0 - (1.0 - exp(-ex / w)) * (1.0 - exp(-ey / w));
+
+  // The entrance (not in Figma). Four things change while the light comes in, and all four are back to nothing once it
+  // has arrived: shown (how much of the standing light is on here; above 1 at the front), deep (how much wider the band
+  // is), far (how much further in it may reach) and warm (how far the colour is pulled toward the hot core).
+  float shown = 1.0;
+  float deep = 0.0;
+  float far = 0.0;
+  float warm = 0.0;
+  // The second way in uses two more: fade (how much of the finished light is here yet, laid over what is under it) and
+  // tint (how far the light's colour is warmed). Fading the finished light in, where the first way scaled the light's
+  // own strength, keeps it from passing through grey on its way; warming by a tint, where the first way slid the whole
+  // colour map, keeps the map's bright seam from sweeping across the band, which the eye reads as a flash.
+  float fade = 1.0;
+  float tint = 0.0;
+  if (how == 1) {
+    // The first way in. The light spreads from one point: arrived is 0 ahead of its front and 1 behind it, and head
+    // marks the front itself. The front is soft and uneven, as the light is.
+    const float SOFT = 0.34;
+    const float RAGGED = 0.30;
+    vec2 from = vec2((ud.x - 0.5) * asp, 0.5 - ud.y);
+    float span = length(abs(from) + vec2(asp * 0.5, 0.5));
+    float behind = ud.z * (1.0 + SOFT * 2.0 + RAGGED * 0.5) - length(c - from) / span - RAGGED * (flow(c * 0.9 + uc.xy + vec2(4.1, 1.7), t) - 0.5);
+    float dh = (behind - SOFT * 0.5) / (SOFT * 0.6);
+    float head = ud.w * exp(-dh * dh);
+    shown = smoothstep(0.0, SOFT, behind) * (1.0 + 0.5 * head);
+    deep = 1.6 * head;
+    far = 1.5 * head;
+    warm = head;
+  } else if (how == 2) {
+    // The second way in. Two arms run round the edge from where the light comes in, and meet.
+    const float GATHER = 0.24; // seconds for the glow to gather where the light comes in
+    const float GLOW = 0.7;    // how much of the standing light that glow brings up; the rest comes with the fronts
+    const float LEAVE = 0.25;  // seconds for that glow to fade as the fronts leave
+    const float SPOT = 0.30;   // how far that glow reaches from where the light comes in, in heights
+    const float ROUND = 0.9;   // within this many heights of where it comes in, and of where the arms meet, the light spreads in a circle, not along the edge
+    const float RISE = 0.30;   // seconds for the front's warmth and reach to rise at a place, where the front was at its fastest; up to twice that where it was slow
+    const float WAKE = 0.45;   // seconds for the front to fade there
+    const float BODY = 0.45;   // seconds for the standing light to come up there, where the front was at its fastest; up to twice that where it was slow
+    const float COOL = 1.2;    // seconds for the colour to relax there
+    const float RAGGED = 0.08; // seconds by which the front is early or late from place to place, so that it is never a straight line
+    float strong = ue.z;       // how strong the front is, 0 (none: the light only arrives) to 1
+    vec2 hs = vec2(asp * 0.5, 0.5);
+    float whole = 4.0 * (hs.x + hs.y);
+    // Where the light comes in and where the arms meet, each moved to the nearest point of the shape's edge.
+    vec2 door = toEdge(vec2((ud.x - 0.5) * asp, 0.5 - ud.y), hs, rho);
+    vec2 meet = toEdge(vec2((ud.z - 0.5) * asp, 0.5 - ud.w), hs, rho);
+    float s0 = along(door, hs);
+    float arm = mod(along(meet, hs) - s0, whole);
+    // A meeting place too close to where the light comes in leaves one arm with nowhere to go: meet opposite instead,
+    // which on these shapes is the same point seen through the centre.
+    if (arm < 0.15 * whole || arm > 0.85 * whole) {
+      arm = 0.5 * whole;
+      meet = -door;
+    }
+    float d = mod(along(c, hs) - s0, whole);
+    float len = d <= arm ? arm : whole - arm; // the length of the arm this place is on
+    float gone = d <= arm ? d : whole - d;    // how far along it this place is
+    // How far along its arm the place counts as being, 0 to 1. Measured along the edge, the two arms would join with a
+    // crease at both ends, because each is paced to its own length. So near where the light comes in the measure is the
+    // straight distance from that point, against one length for both arms, and likewise near where they meet: the light
+    // opens as a circle, runs as two fronts, and closes as a circle.
+    float edgeA = ease(0.0, ROUND, gone);
+    float a = mix(length(c - door), gone, edgeA) / mix(0.5 * whole, len, edgeA);
+    float edgeB = ease(0.0, ROUND, len - gone);
+    float b = 1.0 - mix(length(c - meet), len - gone, edgeB) / mix(0.5 * whole, len, edgeB);
+    float u = clamp(mix(a, b, ease(0.3, 0.7, gone / len)), 0.0, 1.0);
+    // Deep inside the layer that measure breaks: places side by side there belong to opposite sides of the edge, and
+    // would be lit at different times, with a hard line between them. (On a wide layer the light never reaches so far
+    // in; on a tall one it does.) So toward the middle the measure gives way to one that is smooth everywhere: how far
+    // the place is from where the light comes in, against how far it is from where the arms meet.
+    float middle = ease(0.35, 0.8, inward / min(hs.x, hs.y));
+    float toDoor = length(c - door);
+    u = mix(u, toDoor / (toDoor + length(c - meet)), middle);
+    // When the front passed here. It travels as a spring with no bounce, 1 - (1 + x) e^-x with x = time * 2 pi / seconds.
+    // The two fronts meet when the spring is 90% of the way (x = 3.89), while they still have a fifth of their top
+    // speed: the spring's last part is so slow that fronts made to wait for it crawl, and a crawling front has a hard edge.
+    float lo = 0.0;
+    float hi = 3.89;
+    for (int i = 0; i < 12; i++) {
+      float mid = 0.5 * (lo + hi);
+      if (1.0 - (1.0 + mid) * exp(-mid) < u * 0.90) lo = mid; else hi = mid;
+    }
+    float x = 0.5 * (lo + hi);
+    float since = ue.x - x * ue.y / 6.2832 - RAGGED * (2.0 * n1 - 1.0 + 0.6 * sn(c * 2.6 + uc.xy)) * ease(0.0, 0.125, u);
+    float speed = x * exp(1.0 - x); // how fast the front was when it passed: 1 at its fastest
+    float crest = 0.0;
+    float body = 0.0;
+    float heat = 0.0;
+    if (since > 0.0) {
+      // A front that switched its reach on at once drew a line just behind its leading edge, so it rises as gently as the light does.
+      float rise = RISE * (2.0 - speed);
+      crest = strong * speed * ease(0.0, rise, since) * exp(-max(since - rise, 0.0) / WAKE);
+      // A slow front is a narrow one, so where the front was slow the light comes up more slowly, to keep its edge soft.
+      float q = since * 6.2832 / (BODY * (2.0 - speed));
+      body = 1.0 - (1.0 + q) * exp(-q);
+      q = since * 6.2832 / COOL;
+      heat = strong * mix(0.25, 1.0, speed) * (1.0 + q) * exp(-q);
+    }
+    float off = length(c - door) / SPOT;
+    float glow = GLOW * ease(0.0, GATHER, ue.x) * exp(-max(ue.x - GATHER, 0.0) / LEAVE) * exp(-off * off);
+    // The glow and the front are joined as two lights are, not by taking the greater, which would leave a crease.
+    fade = 1.0 - (1.0 - body) * (1.0 - glow);
+    deep = ue.w * (1.0 - (1.0 - crest) * (1.0 - strong * glow));
+    far = deep;
+    tint = 1.0 - (1.0 - heat) * (1.0 - strong * glow);
+  }
+
+  float w = mix(0.05, 0.17, depth) * (0.35 + 1.10 * n1) * (1.0 + deep);
+  float al = rho > 0.0 ? band(inward, second, roundness, w) : 1.0 - (1.0 - exp(-ex / w)) * (1.0 - exp(-ey / w));
   al = pow(clamp(al, 0.0, 1.0), 1.6) * (0.65 + 0.55 * energy);
-  al = clamp(al * (1.0 - smoothstep(0.14, 0.38, min(ex, ey))), 0.0, 1.0);
-  float k = 1.0 - (1.0 - exp(-ex / 0.05)) * (1.0 - exp(-ey / 0.05));
+  al = clamp(al * (1.0 - smoothstep(0.14, 0.38, (rho > 0.0 ? reach : min(ex, ey)) / (1.0 + far))) * shown, 0.0, 1.0);
+  float k = rho > 0.0 ? band(inward, second, roundness, 0.05) : 1.0 - (1.0 - exp(-ex / 0.05)) * (1.0 - exp(-ey / 0.05));
 
   // How strongly the content here is taken by the light.
   float m = smoothstep(0.10, 0.75, al) * ub.w;
@@ -197,10 +440,11 @@ void main() {
   float ang = uc.z + 0.22 * sin(time * 0.07 * uc.w);
   vec2 dir = vec2(cos(ang), sin(ang));
   float f = flow(c * 0.66 + vec2(0.3, 0.1) + uc.xy, t);
-  float h = clamp(0.50 + 0.44 * dot(c, dir) + 0.50 * (f - 0.5), 0.0, 1.0);
+  float h = clamp(0.50 + 0.44 * dot(c, dir) + 0.50 * (f - 0.5) - 0.30 * warm, 0.0, 1.0);
   // The grain is scaled by the local light strength, so pixels the light does not reach stay untouched.
   vec3 fc = gmap(h, energy, mix(0.045, 0.11, k), dark, grain(px) * al);
   vec3 hot = vec3(1.0, 0.97, 0.90);
+  if (tint > 0.0) fc = omix(fc, vec3(1.0, 0.74, 0.45), 0.55 * tint);
   const vec3 VLIGHT = vec3(0.776, 0.686, 0.965);
   const vec3 VIOLET = vec3(0.490, 0.227, 0.890);
   fc = mix(fc, mix(hot, omix(VLIGHT, VIOLET, 0.25), dark), k * mix(0.30, 0.28, dark));
@@ -220,9 +464,11 @@ void main() {
   rgb = mix(rgb, vec3(1.0, 0.99, 0.97), halo * 0.75);
 
   vec4 whole = vec4(clamp(rgb, vec3(0.0), vec3(1.0)), max(src.a, al));
+  if (fade < 1.0) whole = mix(src, whole, fade);
   vec3 under = min(whole.rgb, vec3(whole.a));
   vec3 over = whole.rgb - under;
-  o = part == 2 ? vec4(over, max(over.r, max(over.g, over.b))) : vec4(under, whole.a);
+  o = vec4(under, whole.a);
+  o2 = vec4(over, max(over.r, max(over.g, over.b)));
 }`
 
 /** Soften size (1%) and melt (1) are left as Figma has them; they only act on content inside the layer. */
@@ -239,8 +485,9 @@ export type Light = {
   /**
    * Draw one light at a moment, the size of `under`. `under` takes the part laid on as usual; `over` takes the light left
    * over, to be added on top (mix-blend-mode: plus-lighter). On an opaque fill nothing is left over and `over` stays clear.
+   * With an `entrance` the light is drawn part of the way in; without one it stands, as in Figma.
    */
-  paint(under: CanvasRenderingContext2D, over: CanvasRenderingContext2D, look: Look, seconds: number): void
+  paint(under: CanvasRenderingContext2D, over: CanvasRenderingContext2D, look: Look, seconds: number, entrance?: Entrance): void
 }
 
 /** One hidden WebGL canvas draws every light on the page, however many there are. Returns null where WebGL 2 is missing. */
@@ -265,29 +512,61 @@ export function createLight(): Light | null {
   gl.enableVertexAttribArray(p)
   gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0)
   const at = (name: string) => gl.getUniformLocation(program, name)
-  const ua = at('ua'), ub = at('ub'), uc = at('uc'), fill = at('fill'), part = at('part')
+  const ua = at('ua'), ub = at('ub'), uc = at('uc'), fill = at('fill'), how = at('how'), ud = at('ud'), ue = at('ue'), uf = at('uf')
+
+  // One pass of the shader draws both parts, each onto a sheet of its own; each sheet is then copied out.
+  const sheets = gl.createFramebuffer()
+  const sheet = [gl.createTexture(), gl.createTexture()]
+  let made = false
+  /** Make the hidden canvas and the two sheets at least this big. They only ever grow. */
+  function hold(width: number, height: number): void {
+    if (made && canvas.width >= width && canvas.height >= height) return
+    canvas.width = Math.max(canvas.width, width)
+    canvas.height = Math.max(canvas.height, height)
+    made = true
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, sheets)
+    sheet.forEach((one, n) => {
+      gl!.bindTexture(gl!.TEXTURE_2D, one)
+      gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA8, canvas.width, canvas.height, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, null)
+      gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, gl!.NEAREST)
+      gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0 + n, gl!.TEXTURE_2D, one, 0)
+    })
+    gl!.drawBuffers([gl!.COLOR_ATTACHMENT0, gl!.COLOR_ATTACHMENT1])
+  }
 
   return {
-    paint(under, over, look, seconds) {
+    paint(under, over, look, seconds, entrance) {
       const width = under.canvas.width, height = under.canvas.height
       if (!width || !height) return
-      // The hidden canvas only ever grows; each light is drawn in its top left corner.
-      if (canvas.width < width || canvas.height < height) {
-        canvas.width = Math.max(canvas.width, width)
-        canvas.height = Math.max(canvas.height, height)
-      }
-      gl.viewport(0, canvas.height - height, width, height)
+      hold(width, height)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sheets)
+      gl.viewport(0, 0, width, height)
       gl.uniform4f(ua, width, height, seconds, look.energy)
       gl.uniform4f(ub, look.surface, look.depth, soften, melt)
       gl.uniform4f(uc, look.seed * 0.37, look.seed * 0.23, (look.direction * Math.PI) / 180, look.speed)
       gl.uniform4fv(fill, fillOf(look.fill))
-      for (const [which, target] of [[1, under], [2, over]] as const) {
+      // The corner radius in heights: at round 1 it is half the shorter side.
+      gl.uniform4f(uf, (look.round ?? 0) * 0.5 * Math.min(width / height, 1), 0, 0, 0)
+      if (!entrance) gl.uniform1i(how, 0)
+      else if (entrance.kind === 'spread') {
+        gl.uniform1i(how, 1)
+        gl.uniform4f(ud, entrance.x, entrance.y, entrance.travel, entrance.surge)
+      } else {
+        gl.uniform1i(how, 2)
+        gl.uniform4f(ud, entrance.x, entrance.y, entrance.toX, entrance.toY)
+        gl.uniform4f(ue, entrance.since, entrance.seconds, entrance.strong, entrance.deeper)
+      }
+      gl.clearColor(0, 0, 0, 0)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      gl.drawArrays(gl.TRIANGLES, 0, 6)
+      // Copy each sheet to the top left corner of the hidden canvas, and from there to its own canvas on the page.
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sheets)
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
+      for (const [n, target] of [[0, under], [1, over]] as const) {
         target.clearRect(0, 0, width, height)
-        if (which === 2 && look.fill) continue
-        gl.uniform1i(part, which)
-        gl.clearColor(0, 0, 0, 0)
-        gl.clear(gl.COLOR_BUFFER_BIT)
-        gl.drawArrays(gl.TRIANGLES, 0, 6)
+        if (n === 1 && look.fill) continue
+        gl.readBuffer(gl.COLOR_ATTACHMENT0 + n)
+        gl.blitFramebuffer(0, 0, width, height, 0, canvas.height - height, width, canvas.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
         target.drawImage(canvas, 0, 0, width, height, 0, 0, width, height)
       }
     },
