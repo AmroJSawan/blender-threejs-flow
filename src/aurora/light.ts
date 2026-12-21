@@ -9,6 +9,12 @@
  *   A web page cannot show that in one picture, so it is drawn as two: the part that fits under the cover (laid on as usual)
  *   and what is left over (added on top as pure light). Together they give the same picture.
  *
+ * The field (see Look.field) is in Figma too, as the shader's Field setting, with the same numbers. It differs in form:
+ * there the shader reads the layer itself; here the page hands over a picture of the layer's content (see Light.read),
+ * since a page cannot give a shader its own pixels, and the shader lays that picture on the layer's fill and reads the
+ * two together. With a picture, the light's usual pale treatment of content is not carried over: the content is drawn
+ * as it is, and the field is what acts on it. Left out, nothing is read and the light is as before.
+ *
  * Two things here are not in Figma. Both leave a rectangle's standing light as Figma draws it:
  * - an entrance (see Entrance): the light coming in, in one of two ways;
  * - rounded shapes (see Look.round): the light following a rounded edge, from a rectangle to a circle or a pill.
@@ -38,6 +44,17 @@ export type Look = {
    * to the number. Above 0 the light follows the rounded edge. Round the element itself to match, with CSS.
    */
   round?: number
+  /**
+   * The field: what the light reaches is softened and read as a heat picture, 0 to 1. In Figma it is the Field setting;
+   * left out or 0, the content is not touched. Above 0, whatever is on the layer, words or pictures alike, is truly
+   * blurred at the light's edge: most where the light first touches it, less again deeper inside the light, and not at
+   * all past the light. On top of that the content is seen through the light's own colour map, pushed away from the
+   * colour of the light around it, with a pale glow round it and no outline; the number says how far.
+   * Needs the layer's picture (see Light.paint) and a fill.
+   */
+  field?: number
+  /** The measure of the softening, as a fraction of the layer's height; at the light's edge the field blurs by twice this. Left out: 0.01, as in Figma. */
+  soften?: number
 }
 
 /**
@@ -98,6 +115,8 @@ uniform int how; // the entrance: 0 none (the light stands), 1 spread from a poi
 uniform vec4 ud; // where the light comes in (x, y as fractions, y down); then, for 1: how far it has spread and the strength of its front; for 2: where the arms meet (x, y)
 uniform vec4 ue; // for 2: seconds since the light started, seconds the fronts take, how strong the front is, how much deeper it reaches
 uniform vec4 uf; // the layer's shape: the radius of its corners in heights (0 is the rectangle Figma draws)
+uniform vec4 ug; // the field: how far the content is read as a heat picture (0: off); whether the page has handed over a picture of the content
+uniform sampler2D layer; // the picture of the layer's content, colour multiplied by cover; see-through where there is none
 in vec2 uv;
 layout(location = 0) out vec4 o;  // the part of the light that fits under its cover
 layout(location = 1) out vec4 o2; // the light left over
@@ -220,6 +239,19 @@ float cover(vec4 s, float dark) {
   float onDark = clamp((luma - 0.165) / 0.07, 0.0, 1.0);
   float onLight = clamp((0.905 - luma) / 0.07, 0.0, 1.0);
   return mix(onLight, onDark, dark) * s.a;
+}
+
+// How far a pixel stands from the surface, counted over a wide range, so that a picture keeps its lights and darks.
+float apart(vec4 s, float dark) {
+  vec3 rgb = s.rgb / max(s.a, 0.0001);
+  float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  return mix(clamp((0.905 - luma) / 0.6, 0.0, 1.0), clamp((luma - 0.165) / 0.6, 0.0, 1.0), dark) * s.a;
+}
+
+// The layer, its content on its fill, at a place a given distance and direction from here.
+vec4 near(vec2 from, float r, float angle, float asp) {
+  vec4 p = textureLod(layer, clamp(from + vec2(cos(angle) * r / asp, sin(angle) * r), vec2(0.0), vec2(1.0)), 0.0);
+  return p + fill * (1.0 - p.a);
 }
 
 // A step from 0 to 1 between a and b that starts and ends with no slope and no bend (smoothstep still has a bend at its
@@ -429,9 +461,11 @@ void main() {
   // How strongly the content here is taken by the light.
   float m = smoothstep(0.10, 0.75, al) * ub.w;
 
-  // The layer is one flat fill, so its cover is the same wherever it is measured.
+  // The layer: its fill, and on it the picture of its content where the page has handed one over. Without a picture
+  // the layer is one flat fill, so its cover is the same wherever it is measured.
   vec2 px = uv * res;
-  vec4 src = fill;
+  vec4 pic = ug.y > 0.0 ? textureLod(layer, uv, 0.0) : vec4(0.0);
+  vec4 src = pic + fill * (1.0 - pic.a);
   float sharp = cover(src, dark);
   float a1 = sharp;
   float a2 = sharp;
@@ -454,16 +488,97 @@ void main() {
 
   // The content keeps its shape. Where the light reaches it, it swells a little, softens at the edge,
   // turns pale and cool, and gains a white halo. Where the light does not reach, it is untouched.
+  // With a picture of the content the pale treatment is left out (mm is 0): the content is drawn as it is.
+  float mm = m * (1.0 - step(0.5, ug.y));
   float swollen = smoothstep(0.05, 0.24, a1);
-  float body = mix(sharp, swollen, smoothstep(0.0, 0.12, m));
+  float body = mix(sharp, swollen, smoothstep(0.0, 0.12, mm));
   vec3 cool = mix(vec3(0.24, 0.50, 0.99), vec3(0.42, 0.66, 1.0), dark);
-  vec3 lit = mix(cool, hot, 0.35 + 0.35 * m);
+  vec3 lit = mix(cool, hot, 0.35 + 0.35 * mm);
   vec3 own = src.rgb / max(src.a, 0.0001);
-  rgb = mix(rgb, mix(own, lit, m), body);
-  float halo = clamp(a2 * 2.4, 0.0, 1.0) * (1.0 - body) * m;
+  rgb = mix(rgb, mix(own, lit, mm), body);
+  float halo = clamp(a2 * 2.4, 0.0, 1.0) * (1.0 - body) * mm;
   rgb = mix(rgb, vec3(1.0, 0.99, 0.97), halo * 0.75);
 
   vec4 whole = vec4(clamp(rgb, vec3(0.0), vec3(1.0)), max(src.a, al));
+  // The field (Figma's Field setting). Two things happen where the light is.
+  // First the layer is truly blurred, whatever is on it. The blur belongs to the light's edge: it is widest where the
+  // light first touches the layer, and deeper inside the light it eases off again, so what the light has passed over
+  // is nearly sharp. Past the light the layer is untouched. There is no line and no second image anywhere.
+  // Then the content is read through the light's own colour map, as a heat picture is, and never in the colour of the
+  // light around it: on the cool side of the map's luminous seam it reads hotter, on the warm side cooler. Thin
+  // strokes never reach full cover once softened, so the cover is steepened before it counts; and how far the content
+  // is pushed follows how far it stands from the surface, so a picture keeps its lights and darks.
+  // Where the heat picture ends, at the content's own edge, it must not end in a line. So the content's edge, and the
+  // layer under it, are measured on a softening that eases off only half as far as the blur does, and the heat picture
+  // comes in slowly across that edge: deep in the light the content is sharp inside and still soft at its edge.
+  // Round it lies a pale glow, on a softening that does not ease off at all.
+  if (ug.x > 0.0) {
+    // Both start from no light at all with no slope, so the effect has no place where it can be seen to begin.
+    float take = smoothstep(0.0, 0.42, al) * ub.w;
+    if (take > 0.0) {
+      float edge = smoothstep(0.0, 0.22, al) * mix(1.0, 0.22, smoothstep(0.22, 0.62, al)) * ub.w;
+      float fsigma = max(ub.z * 2.0 * edge, 0.00002);
+      float wsigma = max(ub.z * 2.0 * take, 0.00002);
+      float msigma = max(ub.z * 2.0 * mix(edge, take, 0.5), 0.00002);
+      float turn = 6.2831853 * fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
+      // How far the content stands from the surface, on the blur that eases off: this is the detail inside the picture.
+      float dacc = 0.0;
+      float nacc = 0.0;
+      for (int i = 0; i < 96; i++) {
+        float fi = float(i);
+        float fr = sqrt((fi + 0.5) / 96.0) * 2.2 * fsigma;
+        vec4 fs = near(uv, fr, fi * 2.39996323 + turn, asp);
+        float fwt = exp(-(fr * fr) / (2.0 * fsigma * fsigma));
+        dacc = dacc + apart(fs, dark) * fwt;
+        nacc = nacc + cover(fs, dark) * fwt;
+      }
+      // The layer itself and the content's edge, on the softening that eases off half as far; and the glow's, which does not.
+      vec4 bacc = vec4(0.0);
+      float macc = 0.0;
+      float eacc = 0.0;
+      float msum = 0.0;
+      float wacc = 0.0;
+      float wsum = 0.0;
+      for (int i = 0; i < 96; i++) {
+        float fi = float(i);
+        float fr = sqrt((fi + 0.5) / 96.0) * 2.2 * wsigma;
+        vec4 fs = near(uv, fr, fi * 2.39996323 + turn, asp);
+        float fcv = cover(fs, dark);
+        float fwt = exp(-(fr * fr) / (2.0 * wsigma * wsigma));
+        float mwt = exp(-(fr * fr) / (2.0 * msigma * msigma));
+        wacc = wacc + fcv * fwt;
+        wsum = wsum + fwt;
+        macc = macc + fcv * mwt;
+        eacc = eacc + apart(fs, dark) * mwt;
+        bacc = bacc + fs * mwt;
+        msum = msum + mwt;
+      }
+      vec4 soft = bacc / msum;
+      // The light over the softened layer, by the same sums as over the sharp one.
+      vec3 srgb = omix(soft.rgb, fc, al);
+      srgb = srgb + dark * fc * al * (0.35 + 0.45 * k);
+      whole = vec4(clamp(srgb, vec3(0.0), vec3(1.0)), max(soft.a, al));
+      float fa = smoothstep(0.12, 0.62, macc / msum);
+      // How far the content is pushed follows how far the content itself stands from the surface: the measure is taken
+      // over the content only, not over the surface beside it, or the reading would change where the content ends and
+      // draw its edge as a band of another colour. Inside the content the sharp measure is used, at its edge the soft one.
+      float inner = dacc / max(nacc, 0.0001);
+      float outer = eacc / max(macc, 0.0001);
+      float push = mix(0.34, 0.80, ug.x) * mix(0.55, 1.0, clamp(mix(outer, inner, smoothstep(0.6, 1.0, fa)), 0.0, 1.0));
+      float fw = mix(0.030, 0.070, take);
+      float fg = grain(px) * al;
+      vec3 hotter = gmap(clamp(h - push, 0.0, 0.43), energy, fw, dark, fg);
+      vec3 cooler = gmap(clamp(h + push, 0.57, 1.0), energy, fw, dark, fg);
+      vec3 seen = clamp(mix(cooler, hotter, smoothstep(0.32, 0.46, h)), vec3(0.0), vec3(1.0));
+      float much = take * clamp(ug.x * 2.5, 0.0, 1.0);
+      // The heat picture is the content's one reading, laid on slowly across its soft edge: from the light's own colour
+      // straight to the reading, through no colour in between, so the content has no outline.
+      float body = smoothstep(0.0, 0.85, fa);
+      float glow = smoothstep(0.0, 0.5, wacc / wsum) * (1.0 - body);
+      whole = mix(whole, vec4(mix(vec3(1.0, 0.97, 0.95), vec3(1.0, 0.86, 0.90), dark), 1.0), glow * much * 0.7);
+      whole = mix(whole, vec4(seen, 1.0), body * much);
+    }
+  }
   if (fade < 1.0) whole = mix(src, whole, fade);
   vec3 under = min(whole.rgb, vec3(whole.a));
   vec3 over = whole.rgb - under;
@@ -471,7 +586,7 @@ void main() {
   o2 = vec4(over, max(over.r, max(over.g, over.b)));
 }`
 
-/** Soften size (1%) and melt (1) are left as Figma has them; they only act on content inside the layer. */
+/** Soften size (1%, unless a look sets its own) and melt (1) are as Figma has them; they only act on content inside the layer. */
 const soften = 0.01
 const melt = 1
 
@@ -487,7 +602,12 @@ export type Light = {
    * over, to be added on top (mix-blend-mode: plus-lighter). On an opaque fill nothing is left over and `over` stays clear.
    * With an `entrance` the light is drawn part of the way in; without one it stands, as in Figma.
    */
-  paint(under: CanvasRenderingContext2D, over: CanvasRenderingContext2D, look: Look, seconds: number, entrance?: Entrance): void
+  paint(under: CanvasRenderingContext2D, over: CanvasRenderingContext2D, look: Look, seconds: number, entrance?: Entrance, subject?: HTMLCanvasElement): void
+  /**
+   * Take the picture of a layer's content for the field: the size of the layer, see-through wherever there is no content.
+   * Call it again whenever that picture is redrawn, then pass the same picture to paint as `subject`.
+   */
+  read(subject: HTMLCanvasElement): void
 }
 
 /** One hidden WebGL canvas draws every light on the page, however many there are. Returns null where WebGL 2 is missing. */
@@ -512,7 +632,22 @@ export function createLight(): Light | null {
   gl.enableVertexAttribArray(p)
   gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0)
   const at = (name: string) => gl.getUniformLocation(program, name)
-  const ua = at('ua'), ub = at('ub'), uc = at('uc'), fill = at('fill'), how = at('how'), ud = at('ud'), ue = at('ue'), uf = at('uf')
+  const ua = at('ua'), ub = at('ub'), uc = at('uc'), fill = at('fill'), how = at('how'), ud = at('ud'), ue = at('ue'), uf = at('uf'), ug = at('ug')
+
+  // The pictures of content the field reads, one for each layer that has one, and a single see-through pixel for the rest.
+  const subjects = new WeakMap<HTMLCanvasElement, WebGLTexture>()
+  function picture(): WebGLTexture {
+    const one = gl!.createTexture()
+    gl!.bindTexture(gl!.TEXTURE_2D, one)
+    gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, 1, 1, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, new Uint8Array(4))
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, gl!.LINEAR)
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_S, gl!.CLAMP_TO_EDGE)
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_T, gl!.CLAMP_TO_EDGE)
+    return one
+  }
+  const nothing = picture()
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+  gl.uniform1i(at('layer'), 0)
 
   // One pass of the shader draws both parts, each onto a sheet of its own; each sheet is then copied out.
   const sheets = gl.createFramebuffer()
@@ -535,14 +670,24 @@ export function createLight(): Light | null {
   }
 
   return {
-    paint(under, over, look, seconds, entrance) {
+    read(subject) {
+      if (!subject.width || !subject.height) return
+      if (!subjects.has(subject)) subjects.set(subject, picture())
+      gl.bindTexture(gl.TEXTURE_2D, subjects.get(subject)!)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, subject)
+    },
+    paint(under, over, look, seconds, entrance, subject) {
       const width = under.canvas.width, height = under.canvas.height
       if (!width || !height) return
       hold(width, height)
+      // The picture the shader reads is never one of the sheets it is drawing onto.
+      const content = subject && subjects.get(subject)
+      gl.bindTexture(gl.TEXTURE_2D, content ?? nothing)
+      gl.uniform4f(ug, content ? (look.field ?? 0) : 0, content ? 1 : 0, 0, 0)
       gl.bindFramebuffer(gl.FRAMEBUFFER, sheets)
       gl.viewport(0, 0, width, height)
       gl.uniform4f(ua, width, height, seconds, look.energy)
-      gl.uniform4f(ub, look.surface, look.depth, soften, melt)
+      gl.uniform4f(ub, look.surface, look.depth, look.soften ?? soften, melt)
       gl.uniform4f(uc, look.seed * 0.37, look.seed * 0.23, (look.direction * Math.PI) / 180, look.speed)
       gl.uniform4fv(fill, fillOf(look.fill))
       // The corner radius in heights: at round 1 it is half the shorter side.

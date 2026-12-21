@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aurora light · Field</title>
+    <meta name="description" content="The Aurora light with a field: whatever the edge light reaches is diffused and read as a heat picture, blurred most at the light's edge." />
+  </head>
+  <body class="aurora-page field">
+    <header class="bar"><a href="aurora.html">← Aurora light</a><span>Expression 02: Field</span><a href="aurora-entrance.html">Expression 01: Entrance →</a></header>
+    <main>
+      <section>
+        <div class="about">
+          <h2>The light reads what it falls on</h2>
+          <p>The same edge light, and one thing more. Whatever the light reaches, words or pictures alike, is diffused: read as a heat picture in the light's own colours, blurred most where the light first touches it and nearly sharp again deeper inside. Past the light everything is untouched. There is no line anywhere: the effect is as strong as the light is at each place.</p>
+        </div>
+        <!-- Everything marked data-subject is what the field reads. It stays real content; the light's canvases draw it again, softened where the light is. -->
+        <div class="plate" id="plate">
+          <div class="inside">
+            <h1 data-subject>The light reads what it falls on.</h1>
+            <p class="note" data-subject>Words and pictures alike.</p>
+            <img data-subject src="/illustrations/gateway/calm.webp" alt="" />
+          </div>
+        </div>
+      </section>
+    </main>
+    <aside id="dials" aria-label="Settings of the field"></aside>
+    <div id="message" hidden></div>
+    <script type="module" src="/src/aurora/field.ts"></script>
+  </body>
+</html>
