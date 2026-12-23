@@ -1,0 +1,28 @@
+/* Concepts: one still shown large on Black, the other worlds under it, and the rules they share. */
+.concepts-page { --back: #0e0e0c; --ink: #f2f1ed; --quiet: rgba(242, 241, 237, 0.58); --line: rgba(242, 241, 237, 0.14); --violet: #a57af1;
+  margin: 0; min-height: 100vh; background: var(--back); color: var(--ink); font: 500 15px/1.5 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; }
+.concepts-page header { display: flex; justify-content: space-between; padding: 26px 30px; color: var(--quiet); }
+.concepts-page header a { color: inherit; text-decoration: none; }
+.concepts-page header span { color: var(--ink); }
+.concepts-page main { display: grid; justify-items: center; gap: 22px; padding: 0 20px 80px; }
+/* The chosen still. */
+.concepts-page .hero { display: grid; justify-items: center; gap: 18px; width: 100%; }
+.concepts-page #big { width: min(1080px, 100%); height: auto; aspect-ratio: 4 / 3; display: block; border-radius: 18px; background: #161614; transition: opacity 0.25s ease; }
+.concepts-page #big.changing { opacity: 0; }
+.concepts-page .words { text-align: center; }
+.concepts-page h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; }
+.concepts-page .words p { margin: 2px 0 0; color: var(--quiet); }
+/* The worlds. */
+.concepts-page .row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; width: min(760px, 100%); }
+.concepts-page .row button { padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: none; cursor: pointer; aspect-ratio: 4 / 3; box-shadow: 0 0 0 1px var(--line); opacity: 0.7; transition: box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease; }
+.concepts-page .row button img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.concepts-page .row button:hover { transform: translateY(-2px); opacity: 1; }
+.concepts-page .row button[aria-selected='true'] { box-shadow: 0 0 0 2px var(--ink); opacity: 1; }
+.concepts-page :focus-visible { outline: 2px solid var(--violet); outline-offset: 3px; }
+/* The rules. */
+.concepts-page .system { width: min(760px, 100%); margin-top: 34px; padding-top: 26px; border-top: 1px solid var(--line); }
+.concepts-page h2 { margin: 0 0 12px; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet); }
+.concepts-page .system ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 26px; font-size: 14px; font-weight: 400; color: var(--quiet); }
+.concepts-page .system b { display: block; font-weight: 600; color: var(--ink); }
+@media (max-width: 560px) { .concepts-page .row { grid-template-columns: repeat(3, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .concepts-page #big, .concepts-page .row button { transition: none; } }

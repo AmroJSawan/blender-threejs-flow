@@ -13,6 +13,7 @@
     "studies": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/make_motion_studies.py --",
     "air": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/make_air.py -- && python3 blender/finish_air.py",
     "icons": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/make_icons.py --",
+    "concepts": "/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python blender/make_concepts.py --",
     "platforms": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/make_platforms.py -- && python3 blender/finish_platforms.py",
     "platforms:models": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/make_platforms.py -- --models",
     "cabin": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/make_cabin.py --",

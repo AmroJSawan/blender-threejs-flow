@@ -493,3 +493,19 @@ Both take `-- --just <name>` for one object and `-- --test` for a small quick ru
 **Screens.** A screen has no dark frame. It is set into its case with a margin of case round it that is the same width all the way round and the same on every icon: `LOOK["bezel"]`, 2% of the width of the square the icon is framed in. The screen's edge is found by measuring (`inset`): every point's distance from the case's outline is worked out and the line at exactly the margin is traced, so it follows any shape smoothly, into a knob or a tail. Lit parts are kept gentle (`lit` strengths in `materials`, and `bloom` on the page), so they glow without flaring.
 
 Known limits: frosted glass is not baked, so large glass pieces are plainer than in the stills; the baked light is fixed to the object and turns with it.
+
+## Concepts: photoreal stills in the Aurora's light
+
+`concepts.html` (lab study 16). Five stills rendered in Blender: one machined dial set in five material worlds (cast stone, raked sand, raw rock, satin, glass). The look comes from a reference of hero-object style frames made for a film: one precise object, a different real material under it each time, one hard narrow light and a lot of dark.
+
+**The rules** (all in `blender/make_concepts.py`):
+
+- One hero (`dial`): bead-blasted metal, a lathe-turned top, a knurled grip cut as real teeth, one violet mark.
+- One world per function (`plinth`, `raked`, `basalt_peak`, `satin_fold`, `glass_edge`), each with its own ground, lamps and camera. Uneven ground is a grid whose height is a formula (`ground`), so the furrows, the dent in the cloth and the flat on the rock are exact.
+- The light is the Aurora. `aurora_band` is the sun through a slit, five times over, once in each of the Aurora's colours and each a little further round, so the colours run across the band and add up to a pale hot core. The colours are the ones in `src/aurora/light.ts`. The glass world carries the same colours along a lit rail instead.
+- The neutrals are Cloud and Black and the accent is violet; colour comes from the light.
+- A long lens (85 mm), shallow focus, 4:3, and Blender's AgX view, so bright light rolls off as in a photograph. (The Icons set uses the Standard view instead, to keep its palette vivid.)
+
+`npm run concepts` renders all five at 1920 × 1440 into `public/concepts/`; `-- --test` is small and quick; `-- --just sand` renders one world. The page (`src/concepts/main.ts`) only shows the pictures, and lists the worlds itself.
+
+Known limits: the dial has no lettering; the stone and rock get their grain from shading, not from sculpted detail, so very close views are soft; the rock's far slopes are dark and plain.
